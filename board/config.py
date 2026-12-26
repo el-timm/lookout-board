@@ -171,6 +171,17 @@ class WeatherCfg:
 
 
 @dataclass
+class UpdatesCfg:
+    """How the board keeps itself current from its git remote (board/updater.py)."""
+    # automatic: fetch, install and restart on its own. notify: say an update
+    # is waiting on the home page and install on its button. off: never fetch.
+    mode: str = "automatic"
+    check_min: float = 10            # minutes between checks
+    branch: str = ""                 # blank: the branch this checkout tracks
+    wait_for_quiet: bool = True      # hold the restart while a tile is on the screen (15 min at most)
+
+
+@dataclass
 class DisplayCfg:
     width: int
     height: int
@@ -213,6 +224,7 @@ class Config:
     display: DisplayCfg
     weather: WeatherCfg = field(default_factory=WeatherCfg)
     birds: BirdsCfg = field(default_factory=BirdsCfg)
+    updates: UpdatesCfg = field(default_factory=UpdatesCfg)
     # Extra feeds (docs/more-sources.md): {name: {enabled: bool, ...settings}}.
     sources: dict = field(default_factory=dict)
     # RTL-SDR dongles and what each listens to (board/receivers/presets.py):
@@ -264,6 +276,7 @@ def load(path: str | Path = "config.yaml") -> Config:
         display=DisplayCfg(**_normalise_display(raw["display"])),
         weather=WeatherCfg(**raw.get("weather", {})),
         birds=BirdsCfg(**raw.get("birds", {})),
+        updates=UpdatesCfg(**(raw.get("updates") or {})),
         sources={k: dict(v or {}) for k, v in (raw.get("sources") or {}).items()},
         receivers=_normalise_receivers(raw.get("receivers")),
         raw=raw,
@@ -289,10 +302,14 @@ FORECAST_LABELS = {"auto": "Auto: Weather Service in the US, else Open-Meteo", "
                    "best_match": "Open-Meteo best match", "ecmwf_ifs025": "ECMWF (European model)", "gfs_seamless": "GFS (American model)",
                    "icon_seamless": "ICON (German model)", "gem_seamless": "GEM (Canadian model)"}
 # Labels for dropdown values that are not readable as written.
+UPDATE_MODES = ("automatic", "notify", "off")
+UPDATE_LABELS = {"automatic": "Automatic", "notify": "Tell me first", "off": "Off"}
+
 SELECT_LABELS = {("display", "panel3"): {"birds_day_sky_night": "Birds by day, sky by night", "sky": "Sky all day", "birds": "Birds all day"},
                  ("aircraft", "api_supplement"): {"additive": "Additive: fill in what the antenna cannot hear", "off": "Off: radio only while it listens"},
                  ("weather", "forecast"): FORECAST_LABELS,
-                 ("sources.traffic", "provider"): TRAFFIC_LABELS}
+                 ("sources.traffic", "provider"): TRAFFIC_LABELS,
+                 ("updates", "mode"): UPDATE_LABELS}
 
 
 def _normalise_receivers(entries) -> list[dict]:
@@ -372,6 +389,10 @@ TUNABLES = [
     ("weather", "forecast", FORECAST_CHOICES, "Week ahead from", "Who forecasts the days ahead. The National Weather Service is the official US forecast, written by people who blend the models; the others are single computer models through Open-Meteo, which disagree with each other at a cold front. Auto picks the Weather Service inside the US."),
     ("display", "live_timer", bool, "Running timer on tiles", "Counts down to the moment of closest approach, then up from it: \"overhead in 1:20\", \"passed 0:45 ago\"."),
     ("display", "santa", bool, "Santa on Christmas Eve", "From nightfall on December 24th until sunrise on the 25th, the events panel shows Santa's route around the world and when he reaches this location. Worked out here, no tracker service."),
+    ("updates", "mode", UPDATE_MODES, "Updates from GitHub", "Automatic: when a new version is pushed, the board fetches it, installs it and restarts itself within about ten minutes, waiting for a quiet screen. Tell me first: the home page says an update is waiting and installs it on a button. Off: never looks."),
+    ("updates", "check_min", float, "Check every", "How often to look for a new version. The check is one small request to GitHub."),
+    ("updates", "wait_for_quiet", bool, "Restart only when the screen is quiet", "An installed update waits until no tile is on the screen before the board restarts, up to 15 minutes, so a pass is never cut short."),
+    ("updates", "branch", "text", "Branch to follow", "Blank follows the branch this checkout was cloned from (main). Only ever moves forward, never to an unrelated branch."),
     ("display", "brightness", int, "LED brightness", "Panel brightness, 1 to 100. LED panels only."),
     ("rail", "amtrak_radius_nm", float, "Amtrak trains within", "An Amtrak train within this distance gets a tile."),
     ("rail", "amtrak_poll_s", float, "Amtrak poll interval", "How often to fetch the Amtrak tracker."),
@@ -428,6 +449,7 @@ SOURCE_TUNABLES: list[tuple] = [
 # the key (the source's own fallback). A row with no entry gets the plain control.
 SETTING_UI = {
     ("display", "name"): {"placeholder_from": ("location", "label")},
+    ("updates", "check_min"): {"unit": "min", "min": 5, "max": 1440, "step": 5, "preview": "minutes"},
     ("aircraft", "radius_nm"): {"unit": "nm", "min": 0.5, "max": 15, "step": 0.5, "preview": "distance_nm"},
     ("aircraft", "max_alt_ft"): {"unit": "ft", "min": 1000, "max": 45000, "step": 500, "preview": "altitude_ft", "none": "No ceiling"},
     ("aircraft", "heads_up_min"): {"unit": "min", "min": 0, "max": 15, "step": 1, "preview": "minutes", "zero": "off"},
@@ -554,8 +576,9 @@ ADMIN_PAGES = [
      [("enrich", "route_sanity_nm")]),
     ("advanced", "Advanced", "advanced", "Test the screen, switch extra feeds on and off, and what is still edited by hand.",
      [("#", "Extra feeds"), ("sources.inaturalist", "enabled"), ("sources.quakes", "enabled"), ("sources.launches", "enabled"),
-      ("sources.sondes", "enabled"), ("sources.traffic", "enabled"), ("sources.starlink", "enabled"), ("sources.ships", "enabled")],
-     []),
+      ("sources.sondes", "enabled"), ("sources.traffic", "enabled"), ("sources.starlink", "enabled"), ("sources.ships", "enabled"),
+      ("#", "Updates"), ("updates", "mode"), ("updates", "check_min"), ("updates", "wait_for_quiet")],
+     [("updates", "branch")]),
 ]
 
 

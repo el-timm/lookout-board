@@ -188,6 +188,13 @@ def main() -> None:
     # the loop (board/receivers). A one-shot run starts none of them.
     receivers = ReceiverManager(cfg, enabled=not args.once)
     state.receivers = receivers
+    # Updates from the git remote (board/updater.py): a thread that fetches on
+    # a cadence and, in automatic mode, installs and asks for a restart below.
+    from board.updater import Updater
+    updater = Updater(cfg, state)
+    state.updater = updater
+    if not args.once:
+        updater.start()
 
     def _save_gain(device: str, gain: str) -> None:
         entries = [dict(e, gain=gain) if e["device"] == device else e for e in cfg.receivers]
@@ -234,6 +241,19 @@ def main() -> None:
               weather, sky, birds, sources, extras, upcoming, nature)
     finally:
         receivers.shutdown()
+
+
+def _restart_now(cfg, state, visible, log) -> bool:
+    """An installed update restarts the board when the screen is quiet (no
+    tile up), or after fifteen minutes of waiting, or at once when
+    updates.wait_for_quiet is off."""
+    from board.updater import QUIET_WAIT_S
+    waited = time.time() - state.restart_requested_at
+    if visible and getattr(cfg.updates, "wait_for_quiet", True) and waited < QUIET_WAIT_S:
+        return False
+    log.info("restarting for %s (%s)", state.restart_requested,
+             "screen quiet" if not visible else "waited long enough" if waited >= QUIET_WAIT_S else "not waiting for the screen")
+    return True
 
 
 def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, tracker, enricher,
@@ -348,6 +368,8 @@ def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, trac
                 r.publish(sightings, list(tracker.active.values()), visible, idle, env)
         if args.once:
             break
+        if state.restart_requested and _restart_now(cfg, state, visible, log):
+            raise SystemExit(0)            # the finally in main() stops the decoders; systemd or launchd starts the new code
         time.sleep(cfg.aircraft.poll_s)
 
 

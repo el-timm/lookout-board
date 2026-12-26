@@ -155,9 +155,15 @@ scripts/install-pi.sh --radios   # also librtlsdr, readsb, traintap and AIS-catc
 
 Copy your `config.yaml` across from the computer you set it up on (it is not
 in the repository: it holds your keys and your exact location), and the
-tablet opens `http://board.local:8080/kiosk`. `scripts/update-pi.sh` pulls
-and restarts. The full steps, the radios and the LED matrix are in
-[docs/PI-SETUP.md](docs/PI-SETUP.md).
+tablet opens `http://board.local:8080/kiosk`. The full steps, the radios and
+the LED matrix are in [docs/PI-SETUP.md](docs/PI-SETUP.md).
+
+**Updates install themselves.** The board follows the branch it was cloned
+from: push to GitHub, and within about ten minutes every board fetches the
+change, installs it, checks that it imports, and restarts when its screen is
+quiet. The settings home page shows the version that runs and whether an
+update is waiting; the Advanced page sets it to automatic, tell me first, or
+off. `scripts/update-pi.sh` does the same by hand over SSH.
 
 On a Mac, `scripts/install-launchagent-mac.sh` keeps it running under launchd
 the same way, and `scripts/install-radio-mac.sh` and

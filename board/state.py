@@ -29,6 +29,15 @@ class BoardState:
         self._sim_generic: list[dict] = []      # detections for tracker.add_generic
         self.sources: dict = {}                 # name -> source object, for /simulate/<name>
         self.receivers = None                   # the ReceiverManager, for the live raw view
+        self.updater = None                     # the Updater, for the home page's version and update lines
+        self.restart_requested = ""             # set by the updater; the loop exits cleanly when the screen is quiet
+        self.restart_requested_at = 0.0
+
+    def request_restart(self, reason: str) -> None:
+        with self.lock:
+            if not self.restart_requested:
+                self.restart_requested = reason
+                self.restart_requested_at = time.time()
 
     # Simulation inputs from the web UI -------------------------------------
 

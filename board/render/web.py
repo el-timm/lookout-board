@@ -450,6 +450,11 @@ def _handler(cfg: Config, state: BoardState):
                     return
                 self._redirect("/admin/radios?saved=1")
                 return
+            if self.path in ("/admin/update/check", "/admin/update/now"):
+                up = getattr(state, "updater", None)
+                ok = bool(up) and (up.check_now() if self.path.endswith("/check") else up.update_now())
+                self._send(200 if ok else 409, b"ok" if ok else b"updates are off here", "text/plain")
+                return
             if self.path == "/admin/set":
                 # One row saved by admin.js: the row's own fields, validated as a
                 # page save would, written and applied; the answer is JSON with

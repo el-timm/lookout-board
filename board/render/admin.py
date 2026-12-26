@@ -226,6 +226,7 @@ def board_status(cfg: Config, state, host: str) -> dict:
         "last": {"title": last.get("title") or "", "subtitle": last.get("subtitle") or "", "kind": last.get("kind") or "",
                  "ago": _ago(last.get("ended_epoch"), now) if last.get("ended_epoch") else (last.get("ago") or "")} if last else None,
         "tiles": len(tiles),
+        "update": state.updater.status() if getattr(state, "updater", None) else None,
         "kiosk_url": f"http://{host or 'localhost'}/kiosk",
         "kiosk_https": f"https://{hostname}:{cfg.display.web_tls_port}/kiosk" if cfg.display.web_tls_port else "",
     }
@@ -293,7 +294,10 @@ def page_summary(page_id: str, cfg: Config) -> str:
     if page_id == "advanced":
         names = [sec[8:] for sec, key, *_ in cfgmod.SOURCE_TUNABLES if key == "enabled"]
         n_on = sum(1 for n in names if on(n))
-        return f"{v(n_on)} extra feed{'s' if n_on != 1 else ''} on, {v(len(names) - n_on)} off"
+        u = cfg.updates
+        mode = cfgmod.UPDATE_LABELS.get(u.mode, u.mode).lower()
+        updates = f"; updates {v(mode)}" + (f" every {v(_fmt(u.check_min, 'min'))}" if u.mode != "off" else "")
+        return f"{v(n_on)} extra feed{'s' if n_on != 1 else ''} on, {v(len(names) - n_on)} off{updates}"
     return ""
 
 
@@ -306,6 +310,39 @@ def receivers_lines(status: dict) -> str:
                 else '<div class="line">No dongles: public feeds and the Amtrak tracker.</div>')
     return "".join(f'<div class="rxrow"><span class="state"><span class="dot {e(r["dot"])}"></span>{e(r["word"])}</span>'
                    f'<b>{e(r["device"])}</b> <span>{e(r["label"])}</span></div>' for r in s["receivers"])
+
+
+def update_lines(u: dict | None) -> str:
+    """The Board card's version and update lines (HTML); admin.js renders the
+    same shape from /admin/status.json every five seconds."""
+    e = html.escape
+    if not u:
+        return ""
+    out = []
+    v = u.get("version")
+    if v:
+        when = time.strftime("%b %-d, %-I:%M %p", time.localtime(v["date"])).replace("AM", "am").replace("PM", "pm")
+        out.append(f'<div class="line">Version <b>{e(v["short"])}</b>, {e(when)}</div>')
+    tone = {"failed": "err", "error": "warn", "restart_pending": "ok", "updating": "ok", "checking": ""}.get(u.get("phase"), "")
+    if u.get("behind") and u.get("phase") == "idle":
+        tone = "ok" if u.get("can_update") else "warn"
+    out.append(f'<div class="line update {tone}">{e(u.get("text") or "")}</div>')
+    if u.get("titles"):
+        out.append('<ul class="changes">' + "".join(f"<li>{e(t)}</li>" for t in u["titles"]) + "</ul>")
+    if u.get("install_changed"):
+        out.append('<div class="line small warn">This update changes the install script; run scripts/install-pi.sh once after it.</div>')
+    if u.get("checked_ago") is not None and u.get("phase") in ("idle", "failed", "error"):
+        ago = u["checked_ago"]
+        out.append(f'<div class="line small">Checked {"just now" if ago < 90 else f"{ago // 60} min ago" if ago < 3600 else f"{ago // 3600} h ago"}; '
+                   f'{e(u.get("mode", ""))}{", every " + _fmt(u["every_min"], "min") if u.get("mode") != "off" else ""}. <a href="/admin/advanced">Change</a></div>')
+    buttons = []
+    if u.get("can_update") and u.get("mode") != "automatic":
+        buttons.append('<button type="button" class="primary" data-update="now">Update now</button>')
+    if u.get("can_check"):
+        buttons.append('<button type="button" data-update="check">Check now</button>')
+    if buttons:
+        out.append('<div class="buttons">' + "".join(buttons) + "</div>")
+    return "".join(out)
 
 
 def home_page(cfg: Config, status: dict) -> str:
@@ -331,7 +368,8 @@ def home_page(cfg: Config, status: dict) -> str:
     body = [f'<h1>{e(cfgmod.board_name(cfg))}</h1>', '<div class="cards status">',
             '<section class="card" id="card-board"><h2>Board</h2>',
             f'<div class="line"><span class="state" data-status="online"><span class="dot {"ok" if online else "err"}"></span>{"Online" if online else "Offline"}</span></div>',
-            f'<div class="line">up <span data-status="uptime">{e(s["uptime"])}</span></div></section>',
+            f'<div class="line">up <span data-status="uptime">{e(s["uptime"])}</span></div>',
+            f'<div data-status="update">{update_lines(s.get("update"))}</div></section>',
             '<section class="card" id="card-screen"><h2>The screen</h2>',
             f'<div class="qrwrap"><div class="qrcell">{qr}</div><div><div class="line"><a href="{e(s["kiosk_url"])}" class="url">{e(s["kiosk_url"])}</a></div>',
             '<div class="line">Open this on the tablet, then Share, Add to Home Screen.</div>', https, '</div></div></section>',

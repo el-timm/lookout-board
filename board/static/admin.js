@@ -180,6 +180,44 @@
   const onHome = !!$('#card-board');
   if (!navStatus && !onHome) return;
   function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+  function fmtMin(m) { return (Number.isInteger(m) ? m : Math.round(m * 10) / 10).toLocaleString() + ' min'; }
+  // The same lines board/render/admin.py's update_lines() renders first.
+  function updateLines(u) {
+    const out = [];
+    if (u.version) {
+      const d = new Date(u.version.date * 1000);
+      const when = d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(' AM', ' am').replace(' PM', ' pm');
+      out.push(`<div class="line">Version <b>${esc(u.version.short)}</b>, ${esc(when)}</div>`);
+    }
+    let tone = { failed: 'err', error: 'warn', restart_pending: 'ok', updating: 'ok' }[u.phase] || '';
+    if (u.behind && u.phase === 'idle') tone = u.can_update ? 'ok' : 'warn';
+    out.push(`<div class="line update ${tone}">${esc(u.text || '')}</div>`);
+    if (u.titles && u.titles.length) out.push('<ul class="changes">' + u.titles.map((t) => `<li>${esc(t)}</li>`).join('') + '</ul>');
+    if (u.install_changed) out.push('<div class="line small warn">This update changes the install script; run scripts/install-pi.sh once after it.</div>');
+    if (u.checked_ago != null && ['idle', 'failed', 'error'].includes(u.phase)) {
+      const a = u.checked_ago;
+      const ago = a < 90 ? 'just now' : a < 3600 ? Math.floor(a / 60) + ' min ago' : Math.floor(a / 3600) + ' h ago';
+      out.push(`<div class="line small">Checked ${ago}; ${esc(u.mode)}${u.mode !== 'off' ? ', every ' + esc(fmtMin(u.every_min)) : ''}. <a href="/admin/advanced">Change</a></div>`);
+    }
+    const buttons = [];
+    if (u.can_update && u.mode !== 'automatic') buttons.push('<button type="button" class="primary" data-update="now">Update now</button>');
+    if (u.can_check) buttons.push('<button type="button" data-update="check">Check now</button>');
+    if (buttons.length) out.push('<div class="buttons">' + buttons.join('') + '</div>');
+    return out.join('');
+  }
+  // The buttons are re-rendered by every poll, so the handler sits on the card.
+  const updCard = $('[data-status="update"]');
+  if (updCard) {
+    updCard.addEventListener('click', async (ev) => {
+      const b = ev.target.closest('button[data-update]');
+      if (!b) return;
+      b.disabled = true;
+      b.textContent = b.dataset.update === 'now' ? 'Updating...' : 'Checking...';
+      try { await fetch('/admin/update/' + b.dataset.update, { method: 'POST' }); } catch (e) { /* the next poll says */ }
+      setTimeout(poll, 1500);
+      setTimeout(() => { b.disabled = false; }, 4000);
+    });
+  }
   function render(s) {
     const online = !!(s && s.online);
     if (navStatus) {
@@ -204,6 +242,8 @@
     }
     const tiles = $('[data-status="tiles"]');
     if (tiles) tiles.textContent = s.tiles ? 'On screen now: ' + plural(s.tiles, 'tile') : 'On screen now: quiet';
+    const upd = $('[data-status="update"]');
+    if (upd && s.update && !upd.querySelector('button:disabled')) upd.innerHTML = updateLines(s.update);
   }
   async function poll() {
     try {

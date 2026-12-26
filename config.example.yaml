@@ -225,6 +225,21 @@ weather:
   # gem_seamless (Canadian). Single models disagree with each other at a front.
   forecast: auto
 
+# Updates from the git remote the board was cloned from (board/updater.py).
+# A push to GitHub is a release: the board fetches it, installs it, proves it
+# imports, and restarts itself when the screen is quiet. The home page shows
+# the version that runs and whether an update is waiting.
+updates:
+  # automatic: install and restart on its own. notify: say an update is
+  # waiting on the home page and install on its button. off: never look.
+  mode: automatic
+  # Minutes between checks (one small request to GitHub each).
+  check_min: 10
+  # Hold the restart while a tile is on the screen, up to 15 minutes.
+  wait_for_quiet: true
+  # Blank: the branch this checkout tracks (main). Fast-forward only.
+  branch: ""
+
 display:
   # Name on the browser tab, the tablet's home-screen icon and the settings
   # pages. Blank: the location's label above ("Home").

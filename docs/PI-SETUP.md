@@ -45,7 +45,13 @@ journalctl -u lookout-board -f        # the board also keeps .cache/board.log
 
 The Mac opens `http://board.local:8080/admin`; the tablet gets
 `http://board.local:8080/kiosk` (the settings home page shows a QR code for
-it). Later updates are `scripts/update-pi.sh`: pull, requirements, restart.
+it). Updates arrive on their own: the board checks GitHub every ten minutes
+(Advanced page: automatic, tell me first, or off), fast-forwards, installs any
+new requirements, proves the code imports, and restarts when the screen is
+quiet. The home page shows the version and the state. `scripts/update-pi.sh`
+does the same by hand over SSH, for a board whose updates are off. When an
+update touches `deploy/` or the install script, the home page says so: run
+`scripts/install-pi.sh` once more.
 
 `User=root` in the unit is needed only for the LED matrix (the GPIO driver
 wants it); until the panels are wired, leave it as your user.
