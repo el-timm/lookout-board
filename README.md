@@ -1,200 +1,206 @@
-# Lookout board
+<p align="center">
+  <img src="docs/images/banner.svg" width="720" alt="Lookout board">
+</p>
 
-A flat, wide LED "ticket board" that stays dark until an aircraft flies overhead
-or a train passes nearby, then lights up with who it is, where it came from,
-where it is going, and a picture.
+<p align="center">
+  A screen that knows what is flying over, rolling past, floating by and rising tonight,<br>
+  and says who it is, where it came from and where it is going, with a picture.
+</p>
 
-Built first for one house in Cary, North Carolina, under the RDU approach and
-next to a CSX freight spur, but every location-specific fact lives in
-`config.yaml` (which is not in the repository), so anyone can point it at
-their own address. `config.example.yaml` keeps that first house as a worked
-example.
+<p align="center">
+  <img src="docs/images/kiosk.jpg" width="900" alt="The board on a tablet: clock, weather and nature panels on top; two aircraft on the approach below, with photo, route and a countdown to overhead">
+</p>
 
-## Status
+The Lookout board is a small Python service and a web page. The page goes on a
+tablet or a TV on the wall. The service watches free public feeds, and
+optionally three cheap USB radios, for anything passing the spot you give it,
+and turns each pass into a tile: callsign, airline, type, route, the picture,
+the direction it is coming from, and the seconds until it is overhead. Between
+passes the screen is a calm dashboard of the day: the time and the sun's arc,
+the weather and any warning, what is in bloom nearby, the next train, the next
+satellite pass, and the sky tonight.
 
-Prototype. Runs on a laptop against free public ADS-B feeds, or with RTL-SDR
-dongles plugged in for aircraft, freight trains and ships heard directly off
-the air. No hardware required to start. See [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md)
-for the architecture, the parts list, and the phased plan.
+It runs on a laptop in a minute with no hardware and no account. It runs on a
+Raspberry Pi as a service. The display works on any browser from the last
+decade, including the iPad mini 2 from 2013 it was built on.
 
-## Quick start (laptop, no hardware)
+## What it shows
 
-```bash
-git clone https://github.com/<you>/lookout-board.git ~/lookout-board
-cd ~/lookout-board
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp config.example.yaml config.yaml      # then edit location + zones, or use the settings page
-python -m board.main                    # web view at http://localhost:8080/
-```
+**Overhead.** Every aircraft entering your zone, from the public ADS-B feeds or
+from your own 1090 MHz antenna. Each one is looked up as it appears: airline
+and route from the free databases, the aircraft's photo from planespotters, a
+type picture from Wikipedia when there is no photo of that airframe. Landing
+traffic and departures are told apart by runway, go-arounds are called, and
+military aircraft lead the board at any altitude. Arrivals bound for the local
+airport queue up in Next up with minutes to go. High fliers get a one-line
+strip rather than a tile.
 
-Put a way to reach you (an email address or a web page) in `enrich.contact`,
-on the Lookups and photos settings page or in the file: it goes into the
-User-Agent of every lookup, and planespotters.net serves photos only to a
-board that names one.
+**On the rails.** Amtrak trains, live from the tracker, with the next one due
+at your station. Freight trains, which publish no positions anywhere, are
+heard directly: the end-of-train device on the last car broadcasts its brake
+pipe pressure and motion on 457.9375 MHz, and a UHF antenna picks that up as
+the train goes by.
 
-Three pages:
+**On the water.** Ships and boats carrying AIS, from a VHF antenna: name,
+class, speed, course and destination, for a harbour, a river or a lake with
+patrol boats within sight.
 
-- `/` is the engineering view: the screen view embedded, a preview of the LED
-  frame (one block per LED), the nearest aircraft the tracker can see and the
-  active events.
-- `/kiosk` is the board for a real screen: full-screen, black background,
-  native fonts and the full-size photo, portrait or landscape. Open it on a
-  tablet on the same Wi-Fi (`http://<this machine>:8080/kiosk`) and pin it
-  with Guided Access or a kiosk browser. The settings home page shows this
-  address as a QR code to scan, and Add to Home Screen gives it the Lookout
-  mark as its icon.
-- `/admin` is the settings. The home page says what the board is doing now
-  (online, where, the radios, the last pass) and then one page per thing on
-  the board: Screen, Aircraft, Trains, Ships, Radios, Weather, Space,
-  Nature, Where the board is, Lookups and photos, Advanced. Every control
-  saves itself as it changes, with the value said in words, and the running
-  board applies it within a few seconds; the file keeps its comments. Advanced
-  has the switches for the extra feeds and the buttons that put a fake pass
-  on the screen. Editing config.yaml by hand works the same way.
-- Birds (eBird reports nearby) are not passes and never take a tile. The
-  third top panel is theirs: by default birds by day and the sky by night,
-  or the sky all day for a board with no eBird key (`display.panel3`).
-- More feeds, each a module under `board/sources/` on one contract
-  (`docs/more-sources.md`) and switched on under `sources:` in config.yaml:
-  iNaturalist sightings (plants, insects, fungi and the rest, merged with the
-  birds into "Nature nearby"), USGS earthquakes (a tile, leading the board
-  when it could be felt here), rocket launches within sight (Launch Library,
-  a countdown in Next up and a tile around liftoff), NWS weather balloons
-  (SondeHub, a tile when one drifts near), NC DOT traffic incidents (a free
-  DriveNC developer key goes in the settings), and Starlink trains in the
-  days after a launch. Lightning has no free, terms-compliant feed; see the
-  build plan. Each has `POST /simulate/<name>` for a fake one.
-- Moving the board: type an address on the settings page, or tap "Use this
-  device's location" on a phone. Browsers only share a location with a secure
-  page, so the same pages are also served at `https://<this machine>:8443/`
-  with a self-signed certificate made on first start (accept it once on the
-  phone). A typed address always wins over the device's location.
+**In the sky.** The planets up right now with their NASA images, direction
+and height. The next visible pass of the ISS, Tiangong, Hubble and the other
+bright satellites, computed from Celestrak orbit data, with a sky map of the
+track. Constellations drawn as they sit in the sky tonight, with the horizon,
+ecliptic and equator for bearings. Rocket launches within sight, with a
+countdown. Starlink trains in the days after a launch. The weather balloon
+from the nearest upper-air station as it drifts over at 20 km. And on the
+night of December 24, Santa.
 
-Everything on the screen can be tapped: a tile, a Next up row, a Sky card,
-the Weather or Now panel, a bird or constellation in the column. A sheet opens
-with the photo and every fact the board holds for it (for an aircraft: route,
-altitude, speed, heading, squawk, position, data source, photo credit, and so
-on). Tapping anywhere closes it, and it closes itself after a minute so a
-walk-away never leaves the board stuck. The rows come from `board/details.py`.
+**Around you.** Weather from Open-Meteo with the feel, wind, humidity, UV and
+air quality, a 24-hour temperature curve, rain or snow in the next two hours,
+National Weather Service warnings in red, and a week ahead from the model you
+choose. Birds reported nearby on eBird and everything else on iNaturalist,
+with pictures, in a Nature panel that never takes a tile. Earthquakes you
+might have felt. Traffic incidents from TomTom, HERE or NCDOT.
 
-On a screen the top strip is always the environment, in three panels:
+**Everything is tappable.** A tile, a Next up row, a planet, a bird. A sheet
+opens with the photo and every fact the board holds: for an aircraft, a plan
+map with the runways, its trail and where it is headed; for a satellite, the
+sky map; for a train or ship, its track. The sheet closes itself after a
+minute, so a walk-away never leaves the board stuck.
 
-- **Now**: the clock (coloured by day, twilight, night), the date, sunrise and
-  sunset, and a moon drawn at its real phase.
-- **Weather** (Open-Meteo, no key): condition icon, temperature coloured by
-  feel, feels-like, a wind arrow, humidity, today's high, low and rain chance;
-  then any National Weather Service warning in red, rain or snow expected in
-  the next two hours, the UV index by day, and the air quality index.
-- **Sky**: by day, the sun's arc across the sky with its position now, how
-  much daylight is left and when golden hour starts; by night, the planets up
-  right now with NASA images, direction and height; and the next visible
-  satellite pass (ISS, Tiangong, Hubble and other bright ones, computed from
-  Celestrak orbit data), or the one overhead right now.
+## Settings for everyone
 
-The bottom shows the events: aircraft and trains as tiles, high-altitude
-overflights as a one-line strip, and bird sightings reported nearby on eBird
-(filler, with the species' picture, only when nothing is passing). When
-nothing is on, it shows **Next up**, aircraft heading for the zone with
-minutes to go and the next Amtrak due at the nearby station, beside stick
-figures of the constellations overhead drawn as they sit in the sky right now,
-with the horizon, ecliptic and celestial equator for bearings. The LED board
-shows the idle content as tiles, chosen by `display.idle` (any of
-`last_event`, `weather`, `sky`; empty for dark).
+<p align="center">
+  <img src="docs/images/settings-home.jpg" width="820" alt="The settings home page: online, a QR code for the tablet, where the board is, the three radios and their state, the last pass">
+</p>
 
-Photos (planespotters.net for aircraft, configured stock photos for trains)
-are downloaded once, downscaled, served from the board itself, and kept while
-in use: each use resets a photo's clock and photos untouched for
-`enrich.photo_cache_days` are deleted, so regular visitors stay cached and
-third-party sites are not hit on every pass.
+The settings pages are made for the person who owns the screen, not the
+person who wrote the code. The home page says what the board is doing now and
+shows a QR code for the tablet. Each thing on the board has a page: Screen,
+Aircraft, Trains, Ships, Radios, Weather, Space, Nature. Every control saves
+itself as it changes and says its value in words ("within 3 nm, below 10,000
+ft, heads-up 5 min"), and the running board applies it within seconds. The
+config file keeps its comments, and editing it by hand works the same way.
 
-## Running it on the Mac all the time
-
-`scripts/install-launchagent-mac.sh` registers the board with launchd so it starts at
-login and is restarted if it ever dies, the way systemd runs it on the Pi. Restart it
-after a code change with `launchctl kickstart -k gui/$(id -u)/net.lookout.board`; remove
-it with the script's `remove` argument. The board's log is `.cache/board.log`, with a
-line every five minutes on what the board and each decoder weigh.
+**The board travels.** Type an address, or tap "Use this device's location"
+on a phone, and the board moves: it geocodes the spot, finds the airports and
+rail lines around it from OpenStreetMap, names the place, and starts watching
+there.
 
 ## Radios
 
-With no dongle plugged in the board runs exactly as above, on the public
-feeds. With RTL-SDR dongles it hears things itself: aircraft on 1090 MHz
-(readsb), freight trains from their end-of-train radio on 457.9375 MHz
-(traintap), ships and boats with AIS on 162 MHz (AIS-catcher). On a Mac:
+<p align="center">
+  <img src="docs/images/settings-radios.jpg" width="820" alt="The Radios page: three dongles, what each listens to, gain and ppm, and under each the state and what it has heard">
+</p>
+
+With no dongle plugged in the board runs on the public feeds. Plug in one or
+more RTL-SDR dongles (the Nooelec NESDR SMArt, about $35 each) and it hears
+things itself:
+
+| Band | Antenna | Decoder | What you get |
+|---|---|---|---|
+| 1090 MHz | the small ADS-B whip | readsb | aircraft the public feeds cannot see, with no API in the loop |
+| 457.9375 MHz | UHF | traintap | freight trains, which no feed anywhere reports |
+| 162 MHz | VHF | AIS-catcher | ships and boats with AIS |
+
+The Radios page lists every dongle it can see and lets you choose what each
+listens to. It says which antenna each choice wants, shows whether anything is
+decoding, and opens a live view of the raw data per receiver. A dongle that is
+unplugged, or a decoder that dies, falls back to the network source on its own
+and recovers when it is back. While the 1090 receiver is listening, the public
+feed is asked only every 30 seconds, to add aircraft beyond the antenna's
+reach; the lookups that no radio can provide (the route, the airline, the
+photo) run as before. A catalogue on the same page lists what else a dongle
+could listen to. Everything is digital data; nothing is voice.
+
+## Quick start
 
 ```bash
-scripts/install-radio-mac.sh            # librtlsdr (rtl_test, rtl_eeprom) and readsb
-scripts/install-radio-mac.sh ais        # also build AIS-catcher, for ships
-scripts/install-traintap.sh             # traintap in its own venv, for trains
-scripts/label-dongles.sh                # once per dongle, one plugged in at a time
+git clone https://github.com/el-timm/lookout-board.git ~/lookout-board
+cd ~/lookout-board
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp config.example.yaml config.yaml
+python -m board.main
 ```
 
-The board tells dongles apart by USB serial. Nooelec NESDR SMArt dongles
-come with a unique one; dongles that all say `00000001` get their own from
-the last script (LKOUT001 and so on), run once per dongle. Then
-plug them all in, open `/admin/radios` (Radios), and pick what each
-dongle listens to. The page cannot see which antenna is on which dongle (an
-antenna is passive metal), so it says which antenna each choice wants and
-shows whether anything is decoding. A dongle that is unplugged or whose
-decoder dies shows as absent or down, and its kind falls back to the network
-source until it is back: aircraft to the public feeds, trains to the Amtrak
-tracker, ships to nothing.
+Then open http://localhost:8080/admin, go to Where the board is, and type your
+address. The example config is a worked example for Cary, North Carolina,
+under the RDU approach and beside a freight spur, so the board shows something
+before you move it.
 
-Radio and the feeds share the aircraft work. While the 1090 receiver is
-listening, the radio's positions are the board's; the public feed is asked
-every 30 seconds (`aircraft.api_supplement_s`) only to add aircraft the
-antenna cannot hear, for the arrivals watch, or not at all with
-`api_supplement: off`. Lookups that the radio can never provide (route,
-airline, the photo) run as before.
+Put a way to reach you (an email address or a web page) in Contact for
+lookups, on the Lookups and photos page. It goes into the User-Agent of every
+lookup, and planespotters.net serves photos only to a board that names one.
+Optional keys unlock more: a free eBird key for birds, a free TomTom, HERE or
+DriveNC key for traffic, a FlightAware AeroAPI key for the rare route nobody
+else knows.
 
-## Running it on a Raspberry Pi
+Three pages:
 
-Clone the repository onto the Pi and run `scripts/install-pi.sh` (add
-`--radios` for the dongle tools); it installs the packages, the venv, and
-the `lookout-board` systemd service from `deploy/`. `scripts/update-pi.sh`
-pulls and restarts. `config.yaml` is not in the repository (it holds the
-keys and the exact location), so copy it across from the computer you set
-it up on. The full steps, the radios and the LED panels are in
+- `/kiosk` is the board: full screen, black, portrait or landscape. Open it
+  on a tablet on the same Wi-Fi, scan the QR code on the settings home page,
+  and Add to Home Screen gives it the Lookout mark as its icon.
+- `/admin` is the settings.
+- `/` is the engineering view: the screen embedded, a preview of the LED
+  frame, the nearest aircraft the tracker can see and the active events.
+
+## On a Raspberry Pi
+
+```bash
+git clone https://github.com/el-timm/lookout-board.git ~/lookout-board
+cd ~/lookout-board
+scripts/install-pi.sh            # packages, venv, config, the lookout-board systemd service
+scripts/install-pi.sh --radios   # also librtlsdr, readsb, traintap and AIS-catcher
+```
+
+Copy your `config.yaml` across from the computer you set it up on (it is not
+in the repository: it holds your keys and your exact location), and the
+tablet opens `http://board.local:8080/kiosk`. `scripts/update-pi.sh` pulls
+and restarts. The full steps, the radios and the LED matrix are in
 [docs/PI-SETUP.md](docs/PI-SETUP.md).
 
-To set up a new location from an address (geocodes it and discovers nearby
-rail lines from OpenStreetMap):
+On a Mac, `scripts/install-launchagent-mac.sh` keeps it running under launchd
+the same way, and `scripts/install-radio-mac.sh` and
+`scripts/install-traintap.sh` set up the radio tools with Homebrew.
 
-```bash
-python scripts/setup_location.py "123 Main St, Anytown, NC" --write config.yaml
+## How it is built
+
+Plain Python 3 on the standard library's HTTP server, with requests, PyYAML,
+Pillow, PyEphem and segno. No framework, no build step, no database, no
+cloud: the board is one process on your network, and the page it serves
+loads nothing from the internet. Updates reach the screen over Server-Sent
+Events, so a pass appears the second it is detected and the tablet costs
+about a kilobyte a second to keep current. The screen page is written to the
+2017 JavaScript an old iPad can run.
+
+```
+board/
+  sources/        one module per feed: adsb, rail, ships, birds, inaturalist, quakes,
+                  launches, sondes, starlink, traffic (docs/more-sources.md for the contract)
+  receivers/      RTL-SDR dongles: enumeration, the band catalogue, one decoder process each
+  tracker.py      zone entry and exit, dwell, cooldown, several events at once
+  enrich.py       route, airline, type and photo lookups, cached
+  phase.py        arriving, departing or going around, and which runway
+  weather.py      Open-Meteo conditions, NWS forecast and alerts, moon phase
+  sky.py          planets, bright stars, constellations overhead
+  satellites.py   visible passes from Celestrak orbit data
+  details.py      every fact on the tap-for-detail sheet
+  render/         the HTTP server, the kiosk page, the settings pages, the LED matrix
+  static/         bundled pictures, the settings stylesheet and script, the brand mark
+scripts/          install and setup helpers for the Mac and the Pi
+deploy/           the systemd unit
+docs/             the build plan, the Pi setup, the source contract, third-party notices
 ```
 
-## Layout
-
-```
-board/            the service: sources -> tracker -> enrich -> render
-  sources/adsb.py   aircraft positions (local readsb, or public adsb.fi / adsb.lol)
-  sources/rail.py   train detectors (Amtrak tracker; end-of-train radio via traintap)
-  receivers/        RTL-SDR dongles: enumeration, the band catalogue, one decoder process each
-  tracker.py        zone entry/exit, dwell, cooldown, multiple simultaneous events
-  enrich.py         route, airline, aircraft type, photo lookups (cached)
-  phase.py          arriving / departing / go-around wording, which runway
-  frame.py          tile content model, idle tiles, and the LED image (pixel fonts, photo)
-  weather.py        Open-Meteo conditions and forecast, moon phase
-  sky.py            planets, bright stars, constellations overhead (PyEphem)
-  state.py          shared state between the loop and the web server
-  render/web.py     the HTTP server: /kiosk for screens, the engineering view, the settings routes
-  render/admin.py   the settings pages, rendered from the metadata in config.py
-  static/           bundled pictures, the admin stylesheet and script, the brand mark
-  render/kiosk.html native full-screen layout for tablets and TVs
-  render/console.py text board for logs
-  render/matrix.py  HUB75 LED matrix renderer (Raspberry Pi)
-  fonts/            BDF pixel fonts from rpi-rgb-led-matrix
-scripts/          setup helpers
-docs/             build plan, parts list, data-source notes
-```
+Photos are downloaded once, downscaled, served from the board itself and kept
+while in use, so regular visitors stay cached and third-party sites are not
+hit on every pass. Every outside call is a free public service, named with
+its terms in [docs/third-party.md](docs/third-party.md).
 
 ## Licence and third-party material
 
-The board is MIT licensed (see [LICENSE](LICENSE)).
-
-The pixel fonts, the constellation lines, the planet and satellite pictures
-and the Santa map come from other people; their sources and licences are in
-[docs/third-party.md](docs/third-party.md), together with the external tools
-the board runs (readsb, traintap, AIS-catcher) and the data services it asks.
+MIT, see [LICENSE](LICENSE). The pixel fonts, the constellation lines, the
+planet and satellite pictures and the Santa map come from other people; their
+sources and licences are in [docs/third-party.md](docs/third-party.md),
+together with the external tools the board runs (readsb, traintap,
+AIS-catcher) and the data services it asks.
