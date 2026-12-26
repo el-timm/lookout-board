@@ -1,0 +1,26 @@
+# The same checks the board runs on itself before it switches to new code
+# (board/updater.py: compileall, then an import of the three entry modules),
+# plus ruff, on the Python of Raspberry Pi OS Trixie (3.13) and the oldest Python the code accepts (3.12).
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: pip install -r requirements.txt ruff
+      - run: ruff check board scripts
+      - run: python -m compileall -q board
+      - run: python -c "import board.main, board.render.web, board.render.admin"

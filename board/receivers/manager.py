@@ -31,7 +31,6 @@ import logging
 import os
 import signal
 import subprocess
-import sys
 import time
 import socket
 import urllib.request

@@ -42,7 +42,7 @@ import ephem
 import requests
 
 from board.config import Config
-from board.satellites import HORIZON_DEG, MIN_MAX_ALT, SatelliteSource, _date_label
+from board.satellites import MIN_MAX_ALT, SatelliteSource, _date_label
 from board.sun import clock, compass, local_tz, to_local
 
 log = logging.getLogger(__name__)

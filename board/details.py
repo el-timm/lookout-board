@@ -10,8 +10,6 @@ display text; labels are short.
 
 from __future__ import annotations
 
-import math
-import time
 from datetime import datetime, timezone
 
 from board.config import Config

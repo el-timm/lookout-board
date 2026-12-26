@@ -8,6 +8,12 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/el-timm/lookout-board/actions/workflows/check.yml"><img src="https://github.com/el-timm/lookout-board/actions/workflows/check.yml/badge.svg" alt="check"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue.svg" alt="MIT licence"></a>
+  <img src="https://img.shields.io/badge/python-3.12%2B-blue.svg" alt="Python 3.12 or later">
+</p>
+
+<p align="center">
   <img src="docs/images/kiosk.jpg" width="900" alt="The board on a tablet: clock, weather and nature panels on top; below, what is next (sunset, two satellite passes, a weather balloon, moonrise) beside a Southwest 737 departing with its photo, route and a countdown to overhead">
 </p>
 

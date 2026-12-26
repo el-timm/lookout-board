@@ -11,7 +11,6 @@ and only a helicopter is going to a hospital helipad.
 
 from __future__ import annotations
 
-import math
 
 from board.config import Airport, Config
 from board.geo import bearing_deg, compass, cross_track_m, haversine_nm
