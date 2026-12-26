@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+{{ICONS}}<title>{{NAME}}</title>
+<style>
+  body { background: #111; color: #ccc; font: 14px/1.4 -apple-system, Helvetica, sans-serif; margin: 0; padding: 24px; }
+  h1 { font-size: 16px; font-weight: 500; color: #888; margin: 0 0 12px; }
+  .frame { position: relative; display: inline-block; background: #000; padding: 16px; border-radius: 6px;
+           box-shadow: 0 0 0 2px #222, 0 8px 30px #000; }
+  canvas { display: block; image-rendering: pixelated; }
+  .dots { position: absolute; left: 16px; top: 16px; pointer-events: none;
+          background-image: radial-gradient(circle, transparent 36%, #000 44%);
+          background-size: var(--px) var(--px); }
+  .row { display: flex; gap: 32px; margin-top: 24px; flex-wrap: wrap; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td, th { padding: 3px 10px 3px 0; text-align: left; white-space: nowrap; }
+  th { color: #777; font-weight: 500; }
+  .zone { color: #ffb000; }
+  .sim { color: #e646c8; }
+  .brand { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; margin-right: 6px; text-decoration: none; }
+  .brand svg { width: 22px; height: 22px; }
+  .wordmark { color: #ffb000; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; font-size: 13px; }
+  pre { color: #9a9; font-size: 12px; max-width: 640px; white-space: pre-wrap; }
+  .muted { color: #666; }
+  a { color: #00c8dc; }
+</style>
+</head>
+<body>
+<h1><a href="/admin" class="brand">{{MARK}}<span class="wordmark">Lookout</span></a> {{NAME}}: engineering view. {{LABEL}}, aircraft within {{RADIUS}} nm, ceiling {{CEILING}} ft
+    &middot; <a href="/kiosk">screen view</a> &middot; <a href="/admin">settings</a> &middot; test buttons are under <a href="/admin/advanced">Advanced</a></h1>
+<p class="muted">Screen view (what a tablet or TV shows, native resolution; open <a href="/kiosk">/kiosk</a> full screen):</p>
+<iframe src="/kiosk" style="width: 1056px; height: 330px; border: 1px solid #222; background: #000; display: block"></iframe>
+<p class="muted">LED panel preview ({{WIDTH}}x{{HEIGHT}}, one block per LED; this is exactly what the panels will show):</p>
+<div class="frame">
+  <canvas id="c" width="{{WIDTH}}" height="{{HEIGHT}}"></canvas>
+  <div class="dots" id="dots"></div>
+</div>
+<div class="row">
+  <div>
+    <p><span class="muted" id="up"></span></p>
+    <table id="near"><thead><tr><th>flight</th><th>type</th><th>alt ft</th><th>fpm</th><th>kt</th><th>nm</th><th>dir</th><th></th></tr></thead><tbody></tbody></table>
+  </div>
+  <div><p class="muted">active events</p><pre id="ev"></pre></div>
+</div>
+<script>
+const SCALE = 4;
+const c = document.getElementById('c'), ctx = c.getContext('2d');
+const W = {{WIDTH}}, H = {{HEIGHT}};
+c.style.width = (W * SCALE) + 'px'; c.style.height = (H * SCALE) + 'px';
+const dots = document.getElementById('dots');
+dots.style.width = c.style.width; dots.style.height = c.style.height; dots.style.setProperty('--px', SCALE + 'px');
+
+async function tick() {
+  const img = new Image();
+  img.onload = () => { ctx.clearRect(0, 0, W, H); ctx.drawImage(img, 0, 0); };
+  img.src = '/frame.png?' + Date.now();
+  try {
+    const s = await (await fetch('/state.json')).json();
+    document.getElementById('up').textContent = 'up ' + s.uptime_s + ' s';
+    const tb = document.querySelector('#near tbody');
+    tb.innerHTML = s.sightings.map(a =>
+      `<tr class="${a.in_zone ? 'zone' : ''} ${a.simulated ? 'sim' : ''}"><td>${a.flight || a.hex}</td><td>${a.type}</td><td>${a.alt ?? ''}</td><td>${a.rate ?? ''}</td><td>${a.gs ? Math.round(a.gs) : ''}</td><td>${a.dst}</td><td>${a.dir}</td><td>${a.in_zone ? 'in zone' : ''}${a.simulated ? ' sim' : ''}</td></tr>`
+    ).join('') || '<tr><td class="muted" colspan="8">nothing within range</td></tr>';
+    document.getElementById('ev').textContent = s.events.length ? JSON.stringify(s.events, null, 1) : '(board dark)';
+  } catch (e) {}
+}
+setInterval(tick, 1000); tick();
+</script>
+</body>
+</html>

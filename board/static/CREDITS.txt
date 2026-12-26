@@ -1,0 +1,1 @@
+Constellation line data: constellations.lines.json from d3-celestial by Olaf Frohn (https://github.com/ofrohn/d3-celestial), BSD-3-Clause.

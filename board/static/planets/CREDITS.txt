@@ -1,0 +1,6 @@
+Mercury_(planet): https://commons.wikimedia.org/wiki/File:Mercury_in_true_color.jpg
+Venus: https://commons.wikimedia.org/wiki/File:Venus_from_Mariner_10.jpg
+Mars: https://commons.wikimedia.org/wiki/File:Mars_-_August_30_2021_-_Flickr_-_Kevin_M._Gill.png
+Jupiter: https://commons.wikimedia.org/wiki/File:Jupiter_OPAL_2024.png
+Saturn: https://commons.wikimedia.org/wiki/File:3840px-Saturn_global_view_from_Cassini%2C_rings_open_Better_Colour.png
+Moon: https://commons.wikimedia.org/wiki/File:FullMoon2010.jpg

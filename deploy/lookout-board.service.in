@@ -1,0 +1,22 @@
+# The Lookout board as a systemd service. scripts/install-pi.sh fills in
+# @ROOT@ and @USER@ and installs this as /etc/systemd/system/lookout-board.service.
+[Unit]
+Description=Lookout board
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@ROOT@
+ExecStart=@ROOT@/.venv/bin/python -m board.main
+Restart=always
+RestartSec=5
+# The board starts one decoder process per radio dongle (readsb, traintap,
+# AIS-catcher). mixed sends the stop signal to the board, which takes its
+# decoders down with it, then to anything left after TimeoutStopSec.
+KillMode=mixed
+TimeoutStopSec=15
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

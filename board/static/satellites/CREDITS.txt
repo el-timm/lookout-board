@@ -1,0 +1,7 @@
+iss: https://commons.wikimedia.org/wiki/File:3840px-The_station_pictured_from_the_SpaceX_Crew_Dragon_5.jpg
+hubble: https://commons.wikimedia.org/wiki/File:3840px-Hubble_2009_close-up_2.jpg
+tiangong: https://commons.wikimedia.org/wiki/File:Chinese_Tiangong_Space_Station.jpg
+terra: https://commons.wikimedia.org/wiki/File:Terra_spacecraft_model.png
+aqua: https://commons.wikimedia.org/wiki/File:Aqua_spacecraft_model.png
+envisat: https://commons.wikimedia.org/wiki/File:Envisatmod.jpg
+xrism: https://commons.wikimedia.org/wiki/File:XRISM_in_a_nutshell_%28cropped%29.png

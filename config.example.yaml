@@ -1,0 +1,342 @@
+# Lookout board configuration.
+# Copy to config.yaml and edit. Everything site-specific lives here, so the
+# same code runs at any address. scripts/setup_location.py fills location,
+# airports and rail.lines from a street address, and the settings page's
+# "move the board" does the same from the browser.
+#
+# The values below are a worked example: a house in Cary, North Carolina,
+# under the approach to Raleigh-Durham International Airport (RDU), with a
+# CSX freight spur and a Norfolk Southern main line nearby. Replace them
+# with your own; nothing in the code assumes this place.
+
+location:
+  label: "Home"
+  # Decimal degrees. setup_location.py fills these from an address. The
+  # example is the centre of Cary, NC to two decimals (about 1 km), not a
+  # real house; your own can be as exact as you like, the file stays private.
+  lat: 35.79
+  lon: -78.78
+  # IANA time zone for the clock, the forecast and tonight's sky.
+  # setup_location.py fills this in. Blank: each screen uses its own.
+  timezone: America/New_York
+
+# Airports and heliports near the location, nearest first. Detection does not
+# use these; the tile wording does ("Arriving RDU", "Departing Cox Airport").
+# The optional runway strings are the runways whose paths cross the location.
+airports:
+  - icao: KRDU
+    label: RDU
+    name: Raleigh-Durham International Airport
+    kind: large_airport
+    lat: 35.8787
+    lon: -78.7873
+    # Fallback wording when the aircraft is not established on a centreline.
+    arrival_runways: "5L/5R"
+    departure_runways: "23L/23R"
+    # Runway ends (OurAirports). With these the tile says "on 5L" or "off 23R"
+    # from the aircraft's cross-track distance to each extended centreline.
+    runways:
+      - {le: "05L", he: "23R", le_lat: 35.8745, le_lon: -78.8020, he_lat: 35.8938, he_lon: -78.7780}
+      - {le: "05R", he: "23L", le_lat: 35.8646, le_lon: -78.7973, he_lat: 35.8792, he_lon: -78.7794}
+      - {le: "14",  he: "32",  le_lat: 35.8750, le_lon: -78.7827, he_lat: 35.8681, he_lon: -78.7742}
+  - icao: NC81
+    label: Cox Airport
+    name: Cox Airport (small strip)
+    kind: small_airport
+    lat: 35.7518
+    lon: -78.8597
+  - icao: NC11
+    label: Deck Airpark
+    name: Deck Airpark (small strip)
+    kind: small_airport
+    lat: 35.7415
+    lon: -78.9247
+  - icao: 2NR4
+    label: Apex Healthplex
+    name: Apex Healthplex Heliport
+    kind: heliport
+    lat: 35.7472
+    lon: -78.8722
+  - icao: 04NC
+    label: WakeMed Cary
+    name: Western Wake Medical Center Heliport
+    kind: heliport
+    lat: 35.7392
+    lon: -78.7822
+
+# RTL-SDR dongles and what each one listens to. Empty or absent: no radios, the
+# board runs on the public feeds alone. One entry per dongle, named by its USB
+# serial (unique from the factory on Nooelec NESDR SMArt dongles; dongles that
+# all say 00000001 get one from scripts/label-dongles.sh first). `listen` is a
+# preset from board/receivers/presets.py:
+#   adsb  aircraft on 1090 MHz (readsb)              1090 MHz whip
+#   eot   freight trains, end-of-train 457.9375 MHz  UHF stubby
+#   ais   ships on 161.975 / 162.025 MHz             VHF antenna
+# The settings page lists the dongles it can see and lets you pick there.
+# A kind with no receiver, or with a receiver that is down, uses its network
+# source instead (aircraft: the public feeds; trains: Amtrak; ships: none).
+receivers: []
+#  - device: LKOUT001
+#    listen: adsb
+#    gain: auto          # auto, or a tuner gain in dB such as 40.2
+#  - device: LKOUT002
+#    listen: eot
+#  - device: LKOUT003
+#    listen: ais
+
+aircraft:
+  # Where positions come from. "api" uses the free public feeds (adsb.fi, then
+  # adsb.lol). "local" reads a readsb/dump1090 aircraft.json on this machine.
+  source: api
+  local_json_path: /run/readsb/aircraft.json
+  # With a receiver listening, the public feed is only a supplement: "additive"
+  # asks it every api_supplement_s seconds for aircraft the antenna cannot hear
+  # (the arrivals watch wants them); "off" never asks while the radio is up.
+  # The radio always wins for an aircraft both saw, and the feed comes back at
+  # full cadence the moment the receiver is down.
+  api_supplement: additive
+  api_supplement_s: 30
+  # Trigger zone: everything inside this radius and at or below this altitude.
+  # In the example, departures off RDU 23L/23R turn right soon after takeoff
+  # and pass about 3 nm north-northeast of the location at 3,000 ft, so 3 nm
+  # catches both directions.
+  radius_nm: 3.0
+  # Altitude ceiling in feet. Leave empty (null) to capture cruising overflights too.
+  max_alt_ft: 10000
+  # Aircraft above the ceiling but within this radius get a one-line mention
+  # at the bottom of the screen instead of a tile. 0 turns that off.
+  high_radius_nm: 8
+  # Military aircraft (the feed's military flag: Coast Guard, Air Force, Army,
+  # Navy) within this radius get a tile at any altitude and go first. 0: off.
+  military_radius_nm: 25
+  arrivals_watch_nm: 45
+  # Heads-up: an aircraft lined up on the location and due inside the zone
+  # within this many minutes gets its tile early with a countdown. 0 turns it off.
+  heads_up_min: 5
+  # Poll interval in seconds (public APIs allow about 1 request per second).
+  poll_s: 3
+
+rail:
+  # Rail lines near the location, as discovered by setup_location.py, which
+  # measures nearest_m itself (the figures here are rounded for the example).
+  lines:
+    - name: "D&S Spur"
+      operator: "CSX Transportation"
+      nearest_m: 1000
+      note: "Freight only. CSX L615 Apex to Durham local, weekdays."
+    - name: "NS Danville District H Line"
+      operator: "Norfolk Southern Railway"
+      nearest_m: 3000
+      note: "NS freight plus Amtrak Piedmont and Carolinian (public live tracker)."
+  # Known trains on the nearest line, shown when a local detection fires.
+  known_trains:
+    - symbol: L615
+      description: "Apex to Durham local, Mon to Fri"
+      typical_power: "EMD GP38-2 / GP40-2"
+      # Direct image URLs (jpg/png); the board picks one per event. Add more
+      # photos of this job here and it rotates through them. A camera at the
+      # tracks replaces these with the real locomotive later.
+      photos:
+        - photo: "https://www.railpictures.net/images/d2/3/5/7/6357.1661427010.jpg"
+          credit: "Mark MacDougall, RailPictures.Net"
+          link: "https://www.railpictures.net/photo/810719"
+  # Detectors, all active at once.
+  #   amtrak: any Amtrak train within amtrak_radius_nm, from the public tracker.
+  #   eot: the end-of-train radio (a receiver with listen: eot); nothing until one exists.
+  detectors: [amtrak, eot]
+  # In the example the NS line is about 1.7 nm away; 2.5 nm catches a train on it.
+  amtrak_radius_nm: 2.5
+  amtrak_poll_s: 30
+  # Nearest Amtrak station on the line, for "next train due" (CYN is Cary, NC).
+  amtrak_station: CYN
+  # A train approaching within this many nm gets its tile early with a countdown.
+  amtrak_heads_up_nm: 12
+  # Stock photos by Amtrak route name (direct image URLs, with credit).
+  route_photos:
+    Piedmont:
+      photo: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/ff/Piedmont_High_Point.jpg/960px-Piedmont_High_Point.jpg"
+      credit: "Hunterrrr, Wikimedia Commons, CC BY 2.0"
+      link: "https://commons.wikimedia.org/wiki/File:Piedmont_High_Point.jpg"
+    Carolinian:
+      photo: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/69/Carolinian_High_Point.jpg/960px-Carolinian_High_Point.jpg"
+      credit: "Hunterrrr, Wikimedia Commons, CC BY 2.0"
+      link: "https://commons.wikimedia.org/wiki/File:Carolinian_High_Point.jpg"
+    Floridian:
+      photo: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8e/Southbound_Floridian_in_Haines_City%2C_Florida%2C_March_2026.jpg/3840px-Southbound_Floridian_in_Haines_City%2C_Florida%2C_March_2026.jpg"
+      credit: "Wikimedia Commons"
+      link: "https://commons.wikimedia.org/wiki/File:Southbound_Floridian_in_Haines_City,_Florida,_March_2026.jpg"
+    # Any other Amtrak route without a photo of its own.
+    default:
+      photo: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Amtrak_Silver_Star_92_in_SOP.jpg/1280px-Amtrak_Silver_Star_92_in_SOP.jpg"
+      credit: "Wikimedia Commons"
+      link: "https://commons.wikimedia.org/wiki/File:Amtrak_Silver_Star_92_in_SOP.jpg"
+
+events:
+  # Seconds an event stays on the board after the thing leaves the zone.
+  linger_s: 20
+  # Seconds before the same aircraft can trigger a new event.
+  cooldown_s: 600
+  # Seconds a train event stays on the board after detection.
+  train_hold_s: 180
+  # Maximum tiles shown at once; extra events rotate.
+  max_tiles: 2
+
+enrich:
+  cache_dir: .cache
+  # A way to reach you (an email address or a web page), sent in the
+  # User-Agent of every lookup as "LookoutBoard/0.1 (personal home display;
+  # contact: <this>)". planespotters.net asks for one before it serves photos,
+  # and Wikimedia refuses made-up ones (an example.com address gets a 403),
+  # so put a real one here or leave it blank. Also on the Lookups settings page.
+  contact: ""
+  # To send a User-Agent of your own wording instead, set it here; the
+  # contact above is still folded in.
+  # user_agent: ""
+  # Optional FlightAware AeroAPI key for routes adsbdb does not know.
+  # Personal tier: first $5/month free, $0.005 per flight lookup.
+  aeroapi_key: ""
+  # A looked-up route must have an endpoint within this many nm of the
+  # location, or it is a stale route for a reused flight number.
+  route_sanity_nm: 60
+  # Photos are downloaded once, downscaled to photo_max_width, and served from
+  # this board. Each use resets a photo's clock; photos untouched for
+  # photo_cache_days are deleted. Aircraft that pass often stay cached.
+  photo_cache_days: 7
+  photo_max_width: 1280
+
+birds:
+  # eBird sightings near the location: filler, shown only when nothing is
+  # passing. Key is free from https://ebird.org/api/keygen (set it on /admin).
+  api_key: ""
+  radius_km: 3
+  back_days: 2
+  poll_s: 600
+  hold_s: 1800
+
+weather:
+  # Current conditions and the hourly graph come from Open-Meteo (free, no key).
+  # imperial (F, mph) or metric (C, km/h).
+  units: imperial
+  refresh_s: 600
+  # Who forecasts the days ahead on the week-ahead card. auto: the National
+  # Weather Service for a US location (forecasters blending the models by hand),
+  # Open-Meteo's best match elsewhere. Or pick one: nws, best_match,
+  # ecmwf_ifs025 (European), gfs_seamless (American), icon_seamless (German),
+  # gem_seamless (Canadian). Single models disagree with each other at a front.
+  forecast: auto
+
+display:
+  # Name on the browser tab, the tablet's home-screen icon and the settings
+  # pages. Blank: the location's label above ("Home").
+  name: ""
+  # Any of: web (browser view at http://localhost:<web_port>/), console, matrix.
+  renderers: [web, console]
+  web_port: 8080
+  # The same pages over https with a self-signed certificate (made on first
+  # start into .cache/tls). Phones only share their location with a secure
+  # page, so "use this device's location" on the settings page needs it. 0: off.
+  web_tls_port: 8443
+  # The third panel of the top strip (after the clock and the weather):
+  # birds_day_sky_night, sky (all day), or birds (all day; needs an eBird key).
+  panel3: birds_day_sky_night
+  # What the screen shows besides passes: satellites (a tile around a visible
+  # pass), last_event (the most recent pass, for ten minutes), forecast (by
+  # day, the week ahead), sky (by night, the constellations overhead).
+  idle: [satellites, last_event, forecast, sky]
+  idle_rotate_s: 15
+  # Running timer on live tiles: time since the thing entered the zone.
+  live_timer: true
+  width: 256
+  height: 64
+  panel_cols: 64
+  panel_rows: 64
+  chain_length: 4
+  brightness: 60
+
+# Extra feeds (docs/more-sources.md). Each runs when its block says
+# enabled: true; the rest of a block is that source's own settings.
+sources:
+  # Ships from the AIS receiver (a dongle with listen: ais). The source comes
+  # on by itself when such a receiver exists; `enabled: true` only matters
+  # for a readsb-style external AIS-catcher, with its web port in `port`.
+  ships:
+    enabled: false
+    radius_nm: 8
+    hold_s: 300
+    poll_s: 5
+    # port: 8100
+  # iNaturalist (free, no key): plants, insects, mammals, reptiles, amphibians,
+  # fungi, spiders and molluscs reported nearby, with the observer's own photo.
+  # They join the eBird reports in the Nature panel by day. One request every
+  # poll_s; iNaturalist asks for no more than about one request a second.
+  inaturalist:
+    enabled: false
+    radius_km: 7
+    # Days of reports to ask for (the panel shows the newest of the last day).
+    back_days: 2
+    poll_s: 900
+    # iNaturalist "iconic taxa" to include. Aves is left out because eBird
+    # covers birds; add it to see bird photos from iNaturalist too.
+    taxa: [Plantae, Insecta, Mammalia, Reptilia, Amphibia, Fungi, Arachnida, Mollusca]
+  # USGS earthquakes (free, no key): a quake of at least min_mag within
+  # radius_km gets a tile for hold_min after it happened, leading the board
+  # when it was probably felt here. One request every poll_s.
+  quakes:
+    enabled: false
+    radius_km: 300
+    min_mag: 2.0
+    hold_min: 60
+    poll_s: 120
+  # Rocket launches (Launch Library 2, free, no key, 15 requests an hour):
+  # a launch from a pad within max_km in the next horizon_days goes into
+  # Next up and the bottom strip, with a tile from ten minutes before liftoff
+  # to fifteen after. A night launch shows as a moving orange point low in
+  # that direction a couple of minutes after liftoff from hundreds of km away
+  # (from the example location, Wallops Island is about 400 km and Cape
+  # Canaveral about 900; the settings page works it out for yours). One
+  # request every poll_s; the board backs off to an hour when the feed says
+  # it is too much.
+  launches:
+    enabled: false
+    max_km: 900
+    horizon_days: 7
+    poll_s: 1800
+  # Weather balloons (SondeHub, free, no key): radiosondes reported within
+  # radius_km in the last twenty minutes. A tile when one is within near_km, or
+  # above 15 km and drifting this way; the tap sheet names the launch site
+  # when SondeHub knows it. launch_schedule puts the next release from the
+  # nearest official site (twice a day, about an hour before the 00 and 12 UTC
+  # soundings; in the example that is NWS Greensboro, 100 km west) into Next
+  # up. One request every poll_s, plus a site lookup when a balloon is about
+  # to be shown.
+  sondes:
+    enabled: false
+    radius_km: 60
+    near_km: 25
+    poll_s: 120
+    launch_schedule: true
+  # Traffic incidents (crashes, closures, roadwork) within radius_mi get a
+  # tile while the feed lists them. provider: auto (NCDOT DriveNC in North
+  # Carolina, TomTom anywhere else), tomtom, here or drivenc; one free key
+  # from the chosen provider (developer.tomtom.com, platform.here.com, or a
+  # DriveNC account's developer page). poll_s defaults per provider: 10 min
+  # for TomTom and HERE (metered free tiers), 2 min for DriveNC.
+  traffic:
+    enabled: false
+    provider: auto
+    api_key: ""
+    radius_mi: 5
+  # Starlink trains: a batch launched within max_age_days flies as a string
+  # of lights for its first week or two. Visible passes are computed here
+  # from Celestrak's "last 30 days' launches" elements (free, no key; fetched
+  # at most every 6 h) and listed in Next up and the bottom strip.
+  starlink:
+    enabled: false
+    max_age_days: 10
+    poll_s: 1800
+  # Lightning: a stub that shows nothing. Blitzortung's data is for its
+  # participants only (a receiver kit makes you one) and no other free,
+  # terms-compliant strike feed exists; see board/sources/lightning.py.
+  lightning:
+    enabled: false
+    radius_mi: 15

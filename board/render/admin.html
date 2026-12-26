@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-title" content="{{NAME}}">
+{{ICONS}}<title>{{TITLE}}</title>
+<link rel="stylesheet" href="/static/admin.css">
+</head>
+<body class="page-{{PAGE}}">
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/admin">{{MARK}}<span class="wordmark">Lookout</span><span class="boardname">{{NAME}}</span></a>
+  <div class="pill" id="pill" role="status" aria-live="polite"></div>
+</header>
+<nav class="sections" aria-label="Sections">
+{{NAV}}
+</nav>
+<main class="content{{WIDE}}" id="content">
+{{BODY}}
+</main>
+<footer class="foot">{{FOOT}}</footer>
+{{SCRIPTS}}
+</body>
+</html>
