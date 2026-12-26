@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/kiosk.jpg" width="900" alt="The board on a tablet: clock, weather and nature panels on top; two aircraft on the approach below, with photo, route and a countdown to overhead">
+  <img src="docs/images/kiosk.jpg" width="900" alt="The board on a tablet: clock, weather and nature panels on top; below, what is next (sunset, two satellite passes, a weather balloon, moonrise) beside a Southwest 737 departing with its photo, route and a countdown to overhead">
 </p>
 
 The Lookout board is a small Python service and a web page. The page goes on a

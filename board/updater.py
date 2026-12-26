@@ -304,7 +304,7 @@ class Updater:
             "branch": branch or self._tracked_branch(), "text": text, "behind": behind, "titles": titles,
             "checked_ago": ago, "install_changed": install_changed and behind > 0 or (phase == "restart_pending" and install_changed),
             "can_check": self.enabled and phase in ("idle", "failed", "error", "off"),
-            "can_update": self.enabled and phase == "idle" and behind > 0 and not dirty and ff_ok,
+            "can_update": self.enabled and phase == "idle" and behind > 0 and not dirty and ff_ok and self.remote_sha != self.failed_sha,
         }
 
     def _tracked_branch(self) -> str:
