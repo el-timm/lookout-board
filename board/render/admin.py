@@ -342,6 +342,9 @@ def update_lines(u: dict | None) -> str:
         buttons.append('<button type="button" class="primary" data-update="now">Update now</button>')
     if u.get("can_check"):
         buttons.append('<button type="button" data-update="check">Check now</button>')
+    if u.get("can_restart"):
+        primary = 'class="primary" ' if u.get("ahead") else ""
+        buttons.append(f'<button type="button" {primary}data-update="restart">Restart</button>')
     if buttons:
         out.append('<div class="buttons">' + "".join(buttons) + "</div>")
     return "".join(out)

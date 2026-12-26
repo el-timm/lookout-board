@@ -450,9 +450,9 @@ def _handler(cfg: Config, state: BoardState):
                     return
                 self._redirect("/admin/radios?saved=1")
                 return
-            if self.path in ("/admin/update/check", "/admin/update/now"):
+            if self.path in ("/admin/update/check", "/admin/update/now", "/admin/update/restart"):
                 up = getattr(state, "updater", None)
-                ok = bool(up) and (up.check_now() if self.path.endswith("/check") else up.update_now())
+                ok = bool(up) and {"check": up.check_now, "now": up.update_now, "restart": up.restart_now}[self.path.rsplit("/", 1)[1]]()
                 self._send(200 if ok else 409, b"ok" if ok else b"updates are off here", "text/plain")
                 return
             if self.path == "/admin/set":

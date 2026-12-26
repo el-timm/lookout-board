@@ -33,11 +33,12 @@ class BoardState:
         self.restart_requested = ""             # set by the updater; the loop exits cleanly when the screen is quiet
         self.restart_requested_at = 0.0
 
-    def request_restart(self, reason: str) -> None:
+    def request_restart(self, reason: str, wait: bool = True) -> None:
+        """Ask the loop for a clean exit; `wait` lets it hold for a quiet screen."""
         with self.lock:
             if not self.restart_requested:
                 self.restart_requested = reason
-                self.restart_requested_at = time.time()
+                self.restart_requested_at = time.time() if wait else 0.0
 
     # Simulation inputs from the web UI -------------------------------------
 

@@ -202,6 +202,7 @@
     const buttons = [];
     if (u.can_update && u.mode !== 'automatic') buttons.push('<button type="button" class="primary" data-update="now">Update now</button>');
     if (u.can_check) buttons.push('<button type="button" data-update="check">Check now</button>');
+    if (u.can_restart) buttons.push(`<button type="button" ${u.ahead ? 'class="primary" ' : ''}data-update="restart">Restart</button>`);
     if (buttons.length) out.push('<div class="buttons">' + buttons.join('') + '</div>');
     return out.join('');
   }
@@ -212,7 +213,7 @@
       const b = ev.target.closest('button[data-update]');
       if (!b) return;
       b.disabled = true;
-      b.textContent = b.dataset.update === 'now' ? 'Updating...' : 'Checking...';
+      b.textContent = { now: 'Updating...', check: 'Checking...', restart: 'Restarting...' }[b.dataset.update];
       try { await fetch('/admin/update/' + b.dataset.update, { method: 'POST' }); } catch (e) { /* the next poll says */ }
       setTimeout(poll, 1500);
       setTimeout(() => { b.disabled = false; }, 4000);

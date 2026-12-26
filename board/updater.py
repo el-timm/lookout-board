@@ -74,7 +74,8 @@ class Updater:
         self.cfg = cfg
         self.state = state
         self.lock = threading.Lock()
-        self.version = version_info()
+        self.version = version_info()      # what this process runs; the checkout may move ahead of it
+        self.head = self.version
         self.phase = "not_git" if self.version is None else "idle"
         if self.version is not None and _git("remote", "get-url", "origin")[0]:
             self.phase = "no_remote"
@@ -110,6 +111,12 @@ class Updater:
             return False
         self._check_asked = True
         self._wake.set()
+        return True
+
+    def restart_now(self) -> bool:
+        """The home page's Restart button: a clean exit on the next loop pass
+        (the screen is not waited for), which systemd or launchd answers."""
+        self.state.request_restart("restart from the settings page", wait=False)
         return True
 
     def update_now(self) -> bool:
@@ -196,6 +203,7 @@ class Updater:
             self.checked = time.time()
             self.error = ""
             self.phase = "idle"
+        self.head = version_info()
         if self.behind:
             log.info("updates: %d change%s on %s%s", self.behind, "" if self.behind == 1 else "s", ref,
                      " (local changes here, not updating)" if self.dirty else "")
@@ -293,6 +301,8 @@ class Updater:
                 text = f"{_changes(behind)} on GitHub; the last try failed and is not retried until the next push."
             elif behind:
                 text = f"Update available: {_changes(behind)}."
+            elif self.head and self.version and self.head["sha"] != self.version["sha"]:
+                text = f"Up to date, and the checkout ({self.head['short']}) is ahead of what is running; restart to run it."
             else:
                 text = "Up to date."
         elif phase == "failed":
@@ -305,6 +315,8 @@ class Updater:
             "checked_ago": ago, "install_changed": install_changed and behind > 0 or (phase == "restart_pending" and install_changed),
             "can_check": self.enabled and phase in ("idle", "failed", "error", "off"),
             "can_update": self.enabled and phase == "idle" and behind > 0 and not dirty and ff_ok and self.remote_sha != self.failed_sha,
+            "can_restart": phase not in ("updating", "restart_pending") and not self.state.restart_requested,
+            "ahead": bool(self.head and self.version and self.head["sha"] != self.version["sha"]),
         }
 
     def _tracked_branch(self) -> str:
