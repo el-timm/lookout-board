@@ -251,8 +251,9 @@ def _restart_now(cfg, state, visible, log) -> bool:
     waited = time.time() - state.restart_requested_at
     if visible and getattr(cfg.updates, "wait_for_quiet", True) and waited < QUIET_WAIT_S:
         return False
-    log.info("restarting for %s (%s)", state.restart_requested,
-             "screen quiet" if not visible else "waited long enough" if waited >= QUIET_WAIT_S else "not waiting for the screen")
+    why = ("screen quiet" if not visible else "asked not to wait" if not state.restart_requested_at
+           else "waited long enough" if waited >= QUIET_WAIT_S else "not waiting for the screen")
+    log.info("restarting for %s (%s)", state.restart_requested, why)
     return True
 
 
