@@ -85,7 +85,8 @@ def shell(cfg: Config, page_id: str, body: str, title: str = "", wide: bool = Fa
     name, the section nav with the current page marked, the body, the footer."""
     e = html.escape
     name = cfgmod.board_name(cfg)
-    nav = "\n".join(f'<a href="/admin{"/" + pid if pid else ""}"{" aria-current=\"page\"" if pid == page_id else ""}>{icon(ic)}<span>{e(label)}</span></a>'
+    current = ' aria-current="page"'               # kept outside the f-string: Python 3.11 allows no backslash in one
+    nav = "\n".join(f'<a href="/admin{"/" + pid if pid else ""}"{current if pid == page_id else ""}>{icon(ic)}<span>{e(label)}</span></a>'
                     for pid, label, ic in NAV)
     nav += '\n<div class="status" id="navstatus"></div>'
     return (SHELL.replace("{{NAME}}", e(name)).replace("{{TITLE}}", e(f"{title}: {name}" if title else name))
@@ -120,9 +121,10 @@ def _row_html(cfg: Config, sk: tuple) -> str:
         head = f'<div class="head"><label for="{fid}">{e(label)}</label>{mark}</div>'
         control = f'<div class="control">{field}</div>'
     preview = ""
+    zero_off = ' data-zero="off"'
     if ui.get("preview") or ui.get("zero"):
         preview = (f'<p class="preview" data-preview="{e(ui.get("preview", ""))}" data-for="{fid}"'
-                   f'{" data-zero=\"off\"" if ui.get("zero") == "off" else ""}></p>')
+                   f'{zero_off if ui.get("zero") == "off" else ""}></p>')
     return (f'<div class="row kind-{shape}" data-name="{name}">{head}{control}{preview}'
             f'<p class="help" id="{fid}-help">{e(help_)}</p><p class="msg" id="{fid}-msg"></p></div>')
 
