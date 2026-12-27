@@ -42,6 +42,14 @@ else
 fi
 mkdir -p .cache
 
+say "A journal that survives a reboot"
+# Raspberry Pi OS keeps the system journal in memory, so a crash or a power cut
+# leaves no record; a directory under /var/log makes journald keep it on the card.
+if [ ! -d /var/log/journal ]; then
+  sudo mkdir -p /var/log/journal && sudo systemctl restart systemd-journald
+  echo "journal is now kept on disk (journalctl -b -1 shows the previous boot)."
+fi
+
 say "systemd service (lookout-board)"
 sed -e "s|@ROOT@|$ROOT|g" -e "s|@USER@|$RUN_AS|g" deploy/lookout-board.service.in | sudo tee /etc/systemd/system/lookout-board.service >/dev/null
 sudo systemctl daemon-reload
@@ -65,6 +73,14 @@ if [ "$RADIOS" = 1 ]; then
     sudo bash -c "$(wget -qO - https://github.com/wiedehopf/adsb-scripts/raw/master/readsb-install.sh)"
   fi
   sudo systemctl disable --now readsb 2>/dev/null || true     # the board runs its own, one per dongle
+  # The readsb installer also sets up lighttpd with tar1090 on port 80; the board's
+  # readsb writes to its own directory, so that map shows nothing. Off.
+  sudo systemctl disable --now lighttpd 2>/dev/null || true
+  # Trixie's rtl-sdr package ships no blacklist, so the kernel's TV driver claims
+  # a dongle at boot and the decoders must wrestle it away; keep it off for good.
+  printf '# The RTL2832U TV driver must not claim the RTL-SDR dongles (readsb, traintap, AIS-catcher open them raw).\nblacklist dvb_usb_rtl28xxu\n' \
+    | sudo tee /etc/modprobe.d/lookout-rtlsdr.conf >/dev/null
+  sudo modprobe -r dvb_usb_rtl28xxu 2>/dev/null || true       # in use by a decoder already: the next boot sorts it
 
   say "Radios: traintap for trains"
   sudo apt-get install -y -qq python3-numpy python3-scipy
