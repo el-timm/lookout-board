@@ -146,12 +146,17 @@ else knows.
 
 Three pages:
 
-- `/kiosk` is the board: full screen, black, portrait or landscape. Open it
-  on a tablet on the same Wi-Fi, scan the QR code on the settings home page,
-  and Add to Home Screen gives it the Lookout mark as its icon.
-- `/admin` is the settings.
-- `/` is the engineering view: the screen embedded, a preview of the LED
-  frame, the nearest aircraft the tracker can see and the active events.
+- `/` is the front page: the screen view and the LED view, each with a live
+  preview, and the way to the settings.
+- `/kiosk` is the screen view: full screen, black, portrait or landscape,
+  made to run as a kiosk. Open it on a tablet on the same Wi-Fi, scan the QR
+  code on the settings home page, and Add to Home Screen gives it the Lookout
+  mark as its icon.
+- `/led` is the LED view: the panel frame alone, as large as the window
+  allows, for a monitor.
+- `/admin` is the settings. Under Advanced, Active event data shows the
+  nearest aircraft the tracker can see and the active events as the board
+  holds them.
 
 ## On a Raspberry Pi
 

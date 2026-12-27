@@ -737,7 +737,7 @@ def page_extra(cfg: Config, page_id: str, moved: str = "", rx: dict | None = Non
         saved_to = t("Everything here is saved to {path}, with its comments kept, and the running board picks a change up on its next poll.",
                      path=f"<code>{e(str(cfg.path))}</code>")
         by_hand = e(t("Ports, panel geometry, the aircraft data source, airports and rail lines are edited in that file by hand and need a restart."))
-        views = (f'<div class="line"><a href="/admin/debug">{e(t("Engineering view"))}</a>: {e(t("the LED frame, the nearest aircraft the tracker can see, and the active events as the board holds them."))}</div>'
+        views = (f'<div class="line"><a href="/admin/debug">{e(t("Active event data"))}</a>: {e(t("the LED frame, the nearest aircraft the tracker can see, and the active events as the board holds them."))}</div>'
                  f'<div class="line"><a href="/led">{e(t("LED view"))}</a>: {e(t("the LED frame alone, as large as the window allows."))}</div>'
                  f'<div class="line"><a href="/state.json">state.json</a>: {e(t("the same data, raw."))}</div>')
         return {"before": _test_section(sources),
@@ -778,19 +778,19 @@ DEBUG_BODY = """<p class="intro">{{INTRO}}</p>
 
 
 def debug_page(cfg: Config) -> str:
-    """The engineering view, under Advanced: the LED frame, the nearest
+    """The active event data page, under Advanced: the LED frame, the nearest
     aircraft the tracker can see, and the active events as the board holds
     them, refreshed every second from /state.json."""
     e = html.escape
     body = (DEBUG_BODY.replace("{{WIDTH}}", str(cfg.display.width)).replace("{{HEIGHT}}", str(cfg.display.height))
-            .replace("{{INTRO}}", e(t("What the board sees right now, for anyone chasing a question. The test buttons are on the Advanced page; the screen itself is at /kiosk.")))
+            .replace("{{INTRO}}", e(t("What the board sees right now, as it holds it. The test buttons are on the Advanced page; the screen view is at /kiosk.")))
             .replace("{{H_FRAME}}", e(t("The LED frame"))).replace("{{P_FRAME}}", e(t("One block per LED, exactly what the panels show; the LED view at /led fills a window with it.")))
             .replace("{{H_NEAR}}", e(t("Aircraft the tracker can see"))).replace("{{H_EVENTS}}", e(t("Active events")))
             .replace("{{T_FLIGHT}}", e(t("flight"))).replace("{{T_TYPE}}", e(t("type"))).replace("{{T_ALT}}", e(t("alt ft"))).replace("{{T_FPM}}", e(t("fpm")))
             .replace("{{T_KT}}", e(t("kt"))).replace("{{T_NM}}", e(t("nm"))).replace("{{T_DIR}}", e(t("dir")))
             .replace("{{UP}}", e(t("up"))).replace("{{IN_ZONE}}", e(t("in zone"))).replace("{{NONE}}", e(t("nothing within range"))).replace("{{DARK}}", e(t("(board dark)"))))
-    body = crumbs([("/admin", t("Home")), ("/admin/advanced", t("Advanced"))], PAGES["advanced"][2], t("Engineering view")) + body
-    return shell(cfg, "advanced", body, title=t("Engineering view"), wide=True, foot="")
+    body = crumbs([("/admin", t("Home")), ("/admin/advanced", t("Advanced"))], PAGES["advanced"][2], t("Active event data")) + body
+    return shell(cfg, "advanced", body, title=t("Active event data"), wide=True, foot="")
 
 
 def _catalog_heading() -> str:

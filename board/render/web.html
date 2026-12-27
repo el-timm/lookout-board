@@ -30,8 +30,8 @@
   .preview.screen { aspect-ratio: 4 / 3; }
   .preview.screen iframe { position: absolute; left: 0; top: 0; width: 1024px; height: 768px; border: 0; background: #000; transform-origin: 0 0; pointer-events: none; }
   .preview.led { padding: 10px; display: flex; justify-content: center; }
-  .ledwrap { position: relative; }
-  canvas { display: block; image-rendering: pixelated; }
+  .ledwrap { position: relative; width: 100%; }
+  canvas { display: block; image-rendering: pixelated; width: 100%; height: auto; }
   .dots { position: absolute; left: 0; top: 0; pointer-events: none; background-image: radial-gradient(circle, transparent 36%, #000 44%); background-size: var(--px) var(--px); }
   .choice .button { align-self: flex-start; }
   .more { margin-top: 22px; display: flex; gap: 18px; flex-wrap: wrap; color: var(--help); font-size: 14px; }
@@ -41,24 +41,24 @@
 <div class="front">
   <header>{{MARK}}<span class="wordmark">Lookout</span><span class="boardname">{{NAME}}</span></header>
   <h1>Which view?</h1>
-  <p class="lead">Both show the same board: everything flying, rolling or floating past {{LABEL}}. The screen view is for a tablet, a TV or a browser window; the LED view is what the panels show, one block per LED.</p>
+  <p class="lead">Both show the same board: everything flying, rolling or floating past {{LABEL}}. The screen view is for a tablet, a TV or a browser window, pinned full screen as a kiosk; the LED view is what the panels show, one block per LED.</p>
   <div class="choices">
     <section class="choice">
-      <h2>The screen</h2>
-      <div class="preview screen"><iframe src="/kiosk" title="Live preview of the screen" tabindex="-1" id="screenframe"></iframe></div>
-      <p>Full screen, black, portrait or landscape. On an iPad: open it, then Share, Add to Home Screen.</p>
-      <a class="button primary" href="/kiosk">Open the screen</a>
+      <h2>Screen view</h2>
+      <div class="preview screen"><iframe src="/kiosk" title="Live preview of the screen view" tabindex="-1" id="screenframe"></iframe></div>
+      <p>Full screen, black, portrait or landscape; made to run as a kiosk all day. On an iPad: open it, then Share, Add to Home Screen.</p>
+      <a class="button primary" href="/kiosk">Open the screen view</a>
     </section>
     <section class="choice">
-      <h2>The LED panel</h2>
+      <h2>LED view</h2>
       <div class="preview led"><div class="ledwrap"><canvas id="c" width="{{WIDTH}}" height="{{HEIGHT}}"></canvas><div class="dots" id="dots"></div></div></div>
-      <p>{{WIDTH}} by {{HEIGHT}} LEDs. The LED view fills a window with this frame, for a monitor or to see what the panels would show.</p>
+      <p>{{WIDTH}} by {{HEIGHT}} LEDs. The LED view fills a window with this frame, for a monitor or to see what the panels would show. Between passes it shows what the Screen page's idle setting allows, or stays dark.</p>
       <a class="button primary" href="/led">Open the LED view</a>
     </section>
   </div>
   <div class="more">
     <a href="/admin">Settings</a>
-    <a href="/admin/debug">Engineering view: the nearest aircraft and the active events</a>
+    <a href="/admin/debug">Active event data</a>
   </div>
 </div>
 <script>
@@ -71,9 +71,9 @@
   var c = document.getElementById('c'), ctx = c.getContext('2d'), W = {{WIDTH}}, H = {{HEIGHT}};
   var dots = document.getElementById('dots');
   function size() {
-    var avail = c.parentNode.parentNode.clientWidth - 20, scale = Math.max(1, Math.floor(avail / W));
-    c.style.width = (W * scale) + 'px'; c.style.height = (H * scale) + 'px';
-    dots.style.width = c.style.width; dots.style.height = c.style.height; dots.style.setProperty('--px', scale + 'px');
+    var scale = c.clientWidth / W;          // the canvas fills the card; the mask follows its block size
+    dots.style.width = c.clientWidth + 'px'; dots.style.height = c.clientHeight + 'px';
+    dots.style.setProperty('--px', scale + 'px'); dots.style.display = scale >= 3 ? '' : 'none';
   }
   window.addEventListener('resize', size); size();
   function tick() { var img = new Image(); img.onload = function () { ctx.clearRect(0, 0, W, H); ctx.drawImage(img, 0, 0); }; img.src = '/frame.png?' + Date.now(); }

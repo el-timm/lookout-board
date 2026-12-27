@@ -22,6 +22,7 @@
     var scale = Math.max(1, Math.floor(Math.min(window.innerWidth / W, window.innerHeight / H)));
     c.style.width = (W * scale) + 'px'; c.style.height = (H * scale) + 'px';
     dots.style.width = c.style.width; dots.style.height = c.style.height; dots.style.setProperty('--px', scale + 'px');
+    dots.style.display = scale >= 3 ? '' : 'none';   // below that a dot mask only dims the picture
   }
   window.addEventListener('resize', size); size();
   function tick() { var img = new Image(); img.onload = function () { ctx.clearRect(0, 0, W, H); ctx.drawImage(img, 0, 0); }; img.src = '/frame.png?' + Date.now(); }

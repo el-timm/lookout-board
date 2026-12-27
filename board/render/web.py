@@ -2,7 +2,9 @@
 plus what the tracker sees and buttons to simulate traffic.
 
 Stdlib HTTP server in a daemon thread. Endpoints:
-  GET  /             the engineering view (LED frame, nearest aircraft, events)
+  GET  /             the front page: the screen view and the LED view, previewed
+  GET  /led          the LED frame alone, as large as the window allows
+  GET  /admin/debug  active event data: LED frame, nearest aircraft, events
   GET  /admin        the settings pages (board/render/admin.py)
   GET  /kiosk        full-screen board only, for a tablet or TV
   GET  /frame.png    the current frame, 1 pixel per LED
