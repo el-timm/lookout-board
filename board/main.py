@@ -10,6 +10,7 @@ import time
 from board import config as cfgmod
 from board import i18n
 from board.enrich import Enricher
+from board.flights import FlightFollower
 from board.frame import idle_tiles, tile_model
 from board.nature import pick as pick_nature
 from board.receivers import ReceiverManager
@@ -208,6 +209,10 @@ def main() -> None:
     detectors = make_detectors(cfg, receivers)
     tracker = Tracker(cfg)
     enricher = Enricher(cfg)
+    # Flights followed from the kiosk or the Aircraft page (board/flights.py):
+    # a tile while they fly, a Next up row before, a line in the bar after.
+    flights = FlightFollower(cfg, enricher)
+    state.flights = flights
     weather = WeatherSource(cfg)
     sky = SkySource(cfg)
     birds = BirdDetector(cfg)
@@ -241,7 +246,7 @@ def main() -> None:
     signal.signal(signal.SIGINT, _stop)
     try:
         _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, tracker, enricher,
-              weather, sky, birds, sources, extras, upcoming, nature)
+              weather, sky, birds, sources, extras, upcoming, nature, flights)
     finally:
         receivers.shutdown()
 
@@ -261,7 +266,7 @@ def _restart_now(cfg, state, visible, log) -> bool:
 
 
 def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, tracker, enricher,
-          weather, sky, birds, sources, extras, upcoming, nature) -> None:
+          weather, sky, birds, sources, extras, upcoming, nature, flights) -> None:
     next_resources = 0.0
     while True:
         if cfgmod.reload_if_changed(cfg):
@@ -309,14 +314,21 @@ def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, trac
             if started:
                 log.info("bird reported nearby: %s at %s", det.get("name"), det.get("where"))
         more = poll_sources(sources, log)
-        for det in more["tiles"] + state.take_generic_simulations():
+        # The followed flights: their tiles and rows join the extra sources'; a
+        # flight unfollowed or past its landed hold leaves the screen at once.
+        followed = flights.poll()
+        for key in followed["gone"]:
+            tracker.active.pop(key, None)
+            upcoming.pop(key, None)
+        tracker.suppress_hex = flights.suppress_hex()
+        for det in more["tiles"] + followed["tiles"] + state.take_generic_simulations():
             ev, started = tracker.add_generic(det)
             if started:
                 log.info("%s: %s", det.get("kind"), det.get("title"))
         # Timed things and sightings from the extra sources, kept until the
         # source reports them again or they age out (an hour after their time).
         now_ts = time.time()
-        upcoming.update({u["key"]: u for u in more["upcoming"] if u.get("key")})
+        upcoming.update({u["key"]: u for u in more["upcoming"] + followed["upcoming"] if u.get("key")})
         for k in [k for k, u in upcoming.items() if (u.get("end_epoch") or (u.get("at_epoch") or 0) + 600) < now_ts - 3600]:
             upcoming.pop(k)
         nature.update({n["key"]: n for n in more["nature"] if n.get("key")})
@@ -367,6 +379,9 @@ def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, trac
                "map": map_features(cfg),
                "santa": extras["santa"].get() if "santa" in extras else None,
                "lang": i18n.active(),               # the language pack, for the kiosk's own t()
+               # The followed flights: the list for the dialog and the settings
+               # page, the bottom-bar lines, and whether the screen may add one.
+               "flights": dict(flights.summary(), lines=followed["lines"]),
                "sources": sorted(sources)}
         env["mentions"] = [tile_model(e, cfg) for e in tracker.mentions()]
         _attach_details(env, cfg, enricher)

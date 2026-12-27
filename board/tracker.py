@@ -80,9 +80,13 @@ def is_military(a: dict) -> bool:
 
 
 def _priority(e: "Event") -> int:
-    """0 leads the tiles (military aircraft, and extra sources that ask for it); 1 is everything else.
-    A military aircraft that has passed and is flying away no longer leads: a
-    live pass overhead outranks it until it drops off."""
+    """-1 is a followed flight (board/flights.py): it keeps its tile whatever
+    else is on. 0 leads the rest (military aircraft, and extra sources that
+    ask for it); 1 is everything else. A military aircraft that has passed and
+    is flying away no longer leads: a live pass overhead outranks it until it
+    drops off."""
+    if e.kind == "flight":
+        return -1
     if e.kind == "aircraft":
         return 0 if is_military(e.data) and not e.receding() else 1
     if e.kind in ("train", "bird"):
@@ -98,6 +102,12 @@ class Tracker:
         self._cooldown_until: dict[str, float] = {}
         self._flow_votes: list[tuple[float, int]] = []   # (time, landing heading) from aircraft on final
         self._bird_history: list[Event] = []             # bird reports kept a day for the side column
+        # Hexes of followed flights with a tile up (board/flights.py): their
+        # aircraft events get no tile, mention or next-up row of their own.
+        self.suppress_hex: set[str] = set()
+
+    def _suppressed(self, e: Event) -> bool:
+        return e.kind == "aircraft" and (e.data.get("hex") or "").lower() in self.suppress_hex
 
     # Aircraft -----------------------------------------------------------
 
@@ -356,7 +366,7 @@ class Tracker:
         loc = self.cfg.location
         out = []
         for a in sightings:
-            if a["hex"] in self.active or a.get("alt_baro") in (None, "ground"):
+            if a["hex"] in self.active or a.get("alt_baro") in (None, "ground") or a["hex"].lower() in self.suppress_hex:
                 continue
             alt, gs, track = a["alt_baro"], a.get("gs") or 0, a.get("track")
             if not (self.cfg.aircraft.radius_nm < a["dst"] <= 15) or alt > 12000 or gs < 60 or track is None:
@@ -390,7 +400,7 @@ class Tracker:
         house_to_ap = haversine_nm(loc.lat, loc.lon, ap.lat, ap.lon)
         out = []
         for a in sightings:
-            if a["hex"] in self.active or a["hex"] in skip or a.get("alt_baro") in (None, "ground"):
+            if a["hex"] in self.active or a["hex"] in skip or a.get("alt_baro") in (None, "ground") or a["hex"].lower() in self.suppress_hex:
                 continue
             alt, gs, track = a["alt_baro"], a.get("gs") or 0, a.get("track")
             if alt > 15000 or gs < 100 or track is None:
@@ -426,19 +436,21 @@ class Tracker:
 
     def mentions(self) -> list[Event]:
         """High fliers to mention in one line each, nearest first."""
-        return sorted((e for e in self.active.values() if e.tier == "high"), key=lambda e: e.data.get("dst", 0))[:4]
+        return sorted((e for e in self.active.values() if e.tier == "high" and not self._suppressed(e)), key=lambda e: e.data.get("dst", 0))[:4]
 
     def visible(self) -> list[Event]:
         """Events to draw, nearest aircraft first, trains last. Rotates if over max_tiles."""
         n = self.cfg.events.max_tiles
-        near = sorted((e for e in self.active.values() if e.tier == "near"),
+        near = sorted((e for e in self.active.values() if e.tier == "near" and not self._suppressed(e)),
                       key=lambda e: (_priority(e), e.data.get("dst", 0)))   # military first; trains, aircraft (and ships) equal, nearest first
-        soon = sorted((e for e in self.active.values() if e.tier == "soon"),
+        soon = sorted((e for e in self.active.values() if e.tier == "soon" and not self._suppressed(e)),
                       key=lambda e: e.data.get("eta_min", 0))
         if not near and not soon:
             return []                       # birds are reports, not passes: they have their own panel by day
-        # Real passes always keep their tiles; heads-ups rotate through what is left.
-        shown = self._rotate(near, n)
+        # Followed flights are pinned: they never take turns. Then real passes
+        # keep their tiles; heads-ups rotate through what is left.
+        pinned = [e for e in near if _priority(e) < 0][:n]
+        shown = pinned + self._rotate([e for e in near if e not in pinned], n - len(pinned))
         room = n - len(shown)
         return shown + (self._rotate(soon, room) if room > 0 else [])
 

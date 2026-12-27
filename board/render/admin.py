@@ -646,6 +646,7 @@ def _move_form(cfg: Config, moved_html: str) -> str:
             .replace("{{HERE}}", e(t("Use this device's location"))).replace("{{HELP}}", help_))
 SIMULATIONS = [
     ("aircraft", "Aircraft on the approach", "Puts a Southwest 737 on the approach for 45 seconds: a tile with the countdown, the route and the photo."),
+    ("flight", "Followed flight", "A Southwest 737 most of the way from Austin, followed as a family member's flight: the onboard tile with the route map and the landing countdown, sped up so it lands, holds, drops to the bar and goes, all in about four minutes."),
     ("high", "High flier", "A Copa 737 at cruise, 5 nm out: above the ceiling, so a one-line mention instead of a tile."),
     ("bird", "Bird report", "A Northern Cardinal reported nearby, in the Birds panel."),
     ("train", "Amtrak train", "A train northbound on the nearby line, as the Amtrak tracker would report it."),
@@ -712,18 +713,54 @@ def _location_section(cfg: Config) -> str:
             f'<section class="card"><h2>{e(t("Rail lines found"))}</h2><p class="help">{e(t("Within 5 km, nearest first, from OpenStreetMap."))}</p>{lines}</section>')
 
 
-def page_extra(cfg: Config, page_id: str, moved: str = "", rx: dict | None = None, saved: bool = False, sources=None) -> dict:
+def _flights_section(cfg: Config, flights) -> str:
+    """The followed flights on the Aircraft page: the list (admin.js fills it
+    from /flights.json), and the same look up by number and search by route
+    as the kiosk's dialog, for a phone."""
+    e = html.escape
+    has_key = bool(flights is not None and flights.has_key())
+    dates = "".join(f'<option value="{v}">{e(t(label))}</option>' for v, label in (("0", "Today"), ("1", "Tomorrow"), ("2", "Day after")))
+    if has_key:
+        search = (f'<h3>{e(t("Or search a route"))}</h3><div class="fl-fields">'
+                  f'<input type="text" id="fl-from" list="fl-airports" placeholder="{e(t("From: city or code"))}" autocomplete="off">'
+                  f'<input type="text" id="fl-to" list="fl-airports" placeholder="{e(t("To: city or code"))}" autocomplete="off"><datalist id="fl-airports"></datalist>'
+                  f'<button type="button" class="primary" id="fl-search">{e(t("Search"))}</button></div><div id="fl-search-results"></div>')
+    else:
+        search = f'<p class="help">{e(t("Without a FlightAware key the board follows a flight number once it is in the air: position, speed and distance to go, but no times, gates or search by route. The key goes on the Lookups and photos settings page."))}</p>'
+    return (f'<section class="card" id="flights-card"><h2>{e(t("Follow a flight"))}</h2>'
+            f'<p class="help">{e(t("A followed flight is a Next up row while it is hours out, the first tile from the moment it leaves the gate until a while after it lands, then a line in the bottom bar. The screen keeps the same list under its Follow-a-flight button."))}</p>'
+            f'<h3>{e(t("Following now"))}</h3>'
+            f'<div id="fl-list"><p class="help">{e(t("Loading..."))}</p></div>'
+            f'<h3>{e(t("Add by flight number"))}</h3><div class="fl-fields">'
+            f'<input type="text" id="fl-ident" placeholder="{e(t("Flight number, such as WN 3012"))}" autocomplete="off" autocapitalize="characters">'
+            f'<select id="fl-date">{dates}</select><button type="button" class="primary" id="fl-lookup">{e(t("Look up"))}</button></div><div id="fl-lookup-results"></div>'
+            + search + "</section>")
+
+
+def _aeroapi_usage_line(flights) -> str:
+    """"FlightAware AeroAPI this month: 212 calls, about $1.06" for the Lookups page."""
+    if flights is None or not flights.has_key():
+        return ""
+    u = flights.aero.usage()
+    text = t("FlightAware AeroAPI this month: {calls} calls, about ${usd}. The Personal tier includes $5 a month; a followed flight costs about a quarter.",
+             calls=u.get("calls", 0), usd=f"{u.get('usd', 0.0):.2f}")
+    return f'<p class="help">{html.escape(text)}</p>'
+
+
+def page_extra(cfg: Config, page_id: str, moved: str = "", rx: dict | None = None, saved: bool = False, sources=None, flights=None) -> dict:
     """Page-specific HTML around the settings rows: the move form and the
     airports and rail lines on the location page, the keys card on lookups,
     the dongle table and the catalog on radios, the test buttons and the
-    file notes on advanced."""
+    file notes on advanced, the followed flights on aircraft."""
     e = html.escape
     if page_id == "location":
         moved_html = f'<div class="banner{" error" if moved.startswith("Move failed") else " ok"}">{e(moved)}</div>' if moved else ""
         return {"before": _move_form(cfg, moved_html),
                 "after": main_airport_form(cfg) + _location_section(cfg)}
+    if page_id == "aircraft":
+        return {"after": _flights_section(cfg, flights)}
     if page_id == "lookups":
-        keys = []
+        keys = [_aeroapi_usage_line(flights)]
         for sk, (sec, key, kind, label, _) in ROWS.items():
             if kind != "secret":
                 continue

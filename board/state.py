@@ -30,6 +30,7 @@ class BoardState:
         self.sources: dict = {}                 # name -> source object, for /simulate/<name>
         self.receivers = None                   # the ReceiverManager, for the live raw view
         self.updater = None                     # the Updater, for the home page's version and update lines
+        self.flights = None                     # the FlightFollower, for the /flights endpoints
         self.restart_requested = ""             # set by the updater; the loop exits cleanly when the screen is quiet
         self.restart_requested_at = 0.0
 

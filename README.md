@@ -70,6 +70,17 @@ might have felt. Traffic incidents from TomTom or HERE anywhere, or a regional
 road feed where one covers the board (NCDOT DriveNC in North Carolina; adding
 one is a single file, docs/traffic-providers.md).
 
+**A flight you are waiting for.** Tap the corner of the screen, type a flight
+number or search a route, and the board follows that flight the way a flight
+tracker does, wherever it flies: a Next up row while it is hours out, then
+the first tile from the moment it leaves the gate, with the route and the
+track flown so far, the landing time counting down, how early or late it is,
+the gate and the baggage claim. It stays up for a while after landing, then
+drops to a line along the bottom. Follow a whole itinerary, remove a leg
+that changed. With a FlightAware AeroAPI key (free up to $5 a month) the
+schedule, gates and delays come too; without one the board follows the
+flight number once it is in the air, from the public feeds.
+
 **Everything is tappable.** A tile, a Next up row, a planet, a bird. A sheet
 opens with the photo and every fact the board holds: for an aircraft, a plan
 map with the runways, its trail and where it is headed; for a satellite, the

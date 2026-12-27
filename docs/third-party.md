@@ -45,7 +45,7 @@ request carries a User-Agent naming the board and, when `enrich.contact` is
 set, a way to reach whoever runs it.
 
 - Aircraft positions: [adsb.fi](https://github.com/adsbfi/opendata) and [adsb.lol](https://api.adsb.lol/).
-- Routes and aircraft: [adsbdb](https://github.com/mrjackwills/adsbdb); FlightAware AeroAPI with a key.
+- Routes and aircraft: [adsbdb](https://github.com/mrjackwills/adsbdb); [FlightAware AeroAPI](https://www.flightaware.com/aeroapi/) with a key, under its [terms of use](https://www.flightaware.com/about/termsofuse/): routes the free database does not know, and the schedule, status, gates and delays of a followed flight (per-query fees, the first $5 a month free on the Personal tier; the Lookups page counts the month). A followed flight's position comes from the adsb.fi and adsb.lol callsign lookups while it flies.
 - Aircraft photos: [planespotters.net](https://planespotters.net/photo/api), credited to the photographer and linked on every tile.
 - Aircraft database for the military flag: [tar1090-db](https://github.com/wiedehopf/tar1090-db).
 - Trains: the [Amtraker](https://amtraker.com/) tracker.

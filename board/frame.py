@@ -71,7 +71,13 @@ def tile_model(ev: Event, cfg: Config, dim: bool = False) -> dict:
     elif ev.kind not in ("aircraft", "train"):
         # Extra sources choose their timer: age (since first seen), eta (to timer_epoch), or none.
         mode, at = ev.data.get("timer_mode"), ev.data.get("timer_epoch")
-        if mode == "eta" and at:
+        if mode == "lands" and at:
+            # A followed flight: down to the landing, then up from it.
+            left = float(at) - now
+            timer = t("lands in {t}", t=mmss(left)) if left > 0 else t("landed {t} ago", t=mmss(-left))
+            timer_short = f"+{mmss(left)}" if left > 0 else f"-{mmss(-left)}"
+            timer_mode, timer_epoch = "lands", float(at)
+        elif mode == "eta" and at:
             timer = timer_short = t("in {min} min", min=max(1, int(round((at - now) / 60))))
             timer_mode, timer_epoch = "eta", float(at)
         elif mode == "age":
@@ -205,6 +211,10 @@ def tile_model(ev: Event, cfg: Config, dim: bool = False) -> dict:
             "stats": d.get("stats") or "", "stats_short": d.get("stats_short") or d.get("stats") or "",
             "kind_label": d.get("kind_label") or ev.kind.capitalize(),
         })
+        if d.get("flight"):
+            # A followed flight (board/flights.py): the onboard view the screen draws.
+            m["flight"] = d["flight"]
+            m["hex"] = d.get("hex")
     # Everything known about it, for the tap-for-detail sheet on the screen.
     from board.details import event_details
     m["details"] = ev.data.get("details") if ev.kind not in ("aircraft", "train", "bird") else event_details(ev, cfg, m)

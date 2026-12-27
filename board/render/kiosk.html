@@ -268,6 +268,59 @@
   #modal .kv .k { color: var(--grey); font-size: calc(var(--r) * 2.6); text-transform: uppercase; letter-spacing: 0.06em; }
   #modal .kv .v { color: #e6e6e6; word-wrap: break-word; }
   #modal .m-foot { flex: 0 0 auto; color: var(--dim); font-size: calc(var(--u) * 2.8); margin-top: calc(var(--u) * 2); text-align: right; }
+
+  /* A followed flight (board/flights.py): the onboard view. The route map sits
+     where a photo would, so layout() sizes it the same way. */
+  .tile.flight .routemap { display: block; border-radius: calc(var(--u) * 1.5); background: #050505; }   /* sized by the .photo rules and layout() */
+  .tile.flight .lands { font-size: calc(var(--u) * 6.4); font-weight: 700; color: #f0f0f0; line-height: 1.15; }
+  .tile.flight .lands b { color: var(--amber); font-weight: 700; white-space: nowrap; }
+  .tile.flight .lands .in { font-weight: 400; font-size: 0.78em; color: #ddd; margin-left: 0.35em; }
+  .tile.flight .lands .early { color: var(--green); } .tile.flight .lands .late { color: #ffd54a; }
+  .tile.flight .gate { font-size: calc(var(--u) * 4.4); color: #ddd; }
+  .tile.flight .gate b { color: var(--cyan); font-weight: 600; }
+  #modal .m-map.half .routemap { flex: 0 0 60%; width: 60%; height: 100%; }
+  #modal .m-map.half .routemap + img { margin-left: 2%; }
+  /* The corner button that opens the Follow-a-flight dialog. */
+  #follow-btn { position: fixed; right: 1.2vmin; bottom: 1.2vmin; z-index: 40; display: none; align-items: center; padding: 0.9vmin 1.8vmin 0.9vmin 1.4vmin;
+    border-radius: 99px; background: rgba(18,18,18,0.86); border: 1px solid #333; color: #bbb; font-size: 2.2vmin; white-space: nowrap; cursor: pointer; }
+  #follow-btn.on { display: flex; }
+  #follow-btn .ico { width: 1.25em; height: 1.25em; margin-right: 0.45em; }
+  #follow-btn .plus { color: var(--cyan); font-weight: 700; margin-left: 0.5em; font-size: 1.25em; line-height: 0.8; }
+  #mentions .m-in { white-space: nowrap; overflow: hidden; }
+  #board.follow #mentions .m-in { margin-right: 24vmin; }   /* the corner button sits over the bar's right end */
+  /* The dialog: inputs, so it keeps its own taps and sits high, clear of the tablet's keyboard. */
+  #fdialog { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.78); display: none; z-index: 60; }
+  #fdialog.on { display: block; }
+  #fdialog .box { --u: 6px; position: absolute; background: #0d0d0d; border: 1px solid #333; border-radius: calc(var(--u) * 2); box-sizing: border-box;
+    padding: calc(var(--u) * 3.5) calc(var(--u) * 4); overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 0 40px #000; color: #ddd; }
+  #fdialog .x { position: absolute; right: calc(var(--u) * 3); top: calc(var(--u) * 2); font-size: calc(var(--u) * 7); color: var(--grey); line-height: 1; padding: calc(var(--u) * 1) calc(var(--u) * 2); cursor: pointer; }
+  #fdialog .title { flex: 0 0 auto; font-size: calc(var(--u) * 6); font-weight: 700; color: var(--amber); line-height: 1.1; margin-bottom: calc(var(--u) * 1); padding-right: calc(var(--u) * 10); }
+  #fdialog .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  #fdialog h2 { margin: calc(var(--u) * 3) 0 calc(var(--u) * 1); font-size: calc(var(--u) * 3.2); font-weight: 500; color: var(--dim); text-transform: uppercase; letter-spacing: 0.1em; }
+  #fdialog .fields { display: flex; align-items: center; }
+  #fdialog .fields > * + * { margin-left: calc(var(--u) * 1.5); }
+  #fdialog input[type=text] { flex: 1 1 0; min-width: 0; font: inherit; font-size: calc(var(--u) * 4); background: #161616; color: #eee; border: 1px solid #333; border-radius: calc(var(--u) * 1.2); padding: calc(var(--u) * 1.3) calc(var(--u) * 2); -webkit-appearance: none; }
+  #fdialog input[type=text]:focus { outline: none; border-color: var(--cyan); }
+  #fdialog button { font: inherit; font-size: calc(var(--u) * 3.4); background: #1a1a1a; color: #eee; border: 1px solid #444; border-radius: calc(var(--u) * 1.2); padding: calc(var(--u) * 1.3) calc(var(--u) * 2.4); cursor: pointer; white-space: nowrap; -webkit-appearance: none; }
+  #fdialog button.go { background: #0f3338; border-color: #1b7a86; color: #dff; }
+  #fdialog button[disabled] { opacity: 0.45; cursor: default; }
+  #fdialog .chips { margin-top: calc(var(--u) * 1.5); }
+  #fdialog .chip { display: inline-block; padding: calc(var(--u) * 0.7) calc(var(--u) * 2); border: 1px solid #333; border-radius: 99px; margin: 0 calc(var(--u) * 1) calc(var(--u) * 1) 0; color: #aaa; font-size: calc(var(--u) * 3.1); cursor: pointer; white-space: nowrap; }
+  #fdialog .chip.on { border-color: var(--amber); color: var(--amber); }
+  #fdialog .chip b { color: #ddd; font-weight: 600; }
+  #fdialog .frow { display: flex; align-items: center; padding: calc(var(--u) * 1.4) 0; border-bottom: 1px solid #1c1c1c; }
+  #fdialog .frow .ico { width: calc(var(--u) * 5); height: calc(var(--u) * 5); flex: 0 0 auto; margin-right: calc(var(--u) * 1.5); }
+  #fdialog .frow .txt { flex: 1 1 auto; min-width: 0; }
+  #fdialog .frow .t1 { font-size: calc(var(--u) * 4); color: #ddd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #fdialog .frow .t1 b { color: var(--amber); }
+  #fdialog .frow .t1 .when { color: var(--grey); }
+  #fdialog .frow .t2 { font-size: calc(var(--u) * 3.2); color: var(--grey); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #fdialog .frow .t2.arrival { color: var(--green); } #fdialog .frow .t2.warning { color: #ffd54a; } #fdialog .frow .t2.alert { color: var(--red); }
+  #fdialog .frow button { margin-left: calc(var(--u) * 1.5); flex: 0 0 auto; }
+  #fdialog .note { color: var(--grey); font-size: calc(var(--u) * 3.2); margin-top: calc(var(--u) * 1.2); line-height: 1.35; }
+  #fdialog .note.err { color: #ff8a8a; }
+  #fdialog .none { color: var(--dim); font-size: calc(var(--u) * 3.6); padding: calc(var(--u) * 1) 0; }
+  #fdialog .foot { flex: 0 0 auto; color: var(--dim); font-size: calc(var(--u) * 2.8); margin-top: calc(var(--u) * 2); text-align: right; }
 </style>
 </head>
 <body>
@@ -285,6 +338,8 @@
 <div id="modal"><div class="sheet"><div class="x" data-close="1">&times;</div><div class="m-head"><div class="m-photo" id="m-photo"></div>
   <div class="m-titles"><div class="m-title"></div><div class="m-sub"></div><div class="m-kind"></div></div></div>
   <div class="m-rows"></div><div class="m-foot"></div></div></div>
+<div id="follow-btn"></div>
+<div id="fdialog"><div class="box"><div class="x" data-fclose="1">&times;</div><div class="title"></div><div class="body"></div><div class="foot"></div></div></div>
 <script>
 // ES2017-level syntax on purpose: older iPads run older Safari, and one
 // unsupported token (??, ?., object spread) kills the whole script.
@@ -359,9 +414,12 @@ function timerText(tile) {
     if (tile.timer_mode === 'cpa') return d > 0 ? t('overhead in {time}', { time: mmss(d) }) : t('passed {time} ago', { time: mmss(-d) });
     if (tile.timer_mode === 'eta') return t('in {min} min', { min: Math.max(1, Math.ceil(d / 60)) });
     if (tile.timer_mode === 'age') return t('here {time}', { time: mmss(-d) });
+    if (tile.timer_mode === 'lands') return d > 0 ? t('in {time}', { time: hmsLeft(d) }) : t('{time} ago', { time: hmsLeft(-d) });
   }
   return tile.timer || '';
 }
+// "2 h 14 min" above an hour, "48:12" under it: a landing countdown.
+const hmsLeft = secs => secs >= 3600 ? t('{h} h {min} min', { h: Math.floor(secs / 3600), min: Math.floor(secs / 60) % 60 }) : mmss(secs);
 // A pass that just ended stays at full brightness; the last-pass tile dims
 // only once it is ten minutes old.
 function isDim(t) { return typeof t.ended_epoch === 'number' ? serverNow() - t.ended_epoch > 600 : true; }
@@ -404,6 +462,7 @@ function tickTimers() {
 }
 
 function tileHtml(tile) {
+  if (tile.kind === 'flight' && tile.flight) return flightTileHtml(tile);
   // Birds: an uncropped photo (portraits are common) and a wrapping title (long names).
   const bird = tile.kind === 'bird';
   const photo = tile.photo ? `<img class="photo${bird ? ' contain' : ''}" src="${esc(tile.photo)}" alt="">` : '';
@@ -419,6 +478,90 @@ function tileHtml(tile) {
       <div class="detail">${esc(tile.detail)}${tile.detail2 ? ' &middot; ' + esc(tile.detail2) : ''}</div>
       <div class="body"><div class="route ${tile.route_known ? '' : 'unknown'}">${esc(tile.route)}</div>
         <div class="phase ${esc(tile.tone)}">${esc(tile.phase)}</div>${last}${credit}</div></div></div></div>`;
+}
+
+// A followed flight (board/flights.py): the onboard view. The route map where
+// the photo would be, the landing time with its countdown and how early or
+// late, the gate and the carousel, then the usual lines. The photo moves to
+// the sheet, beside the map.
+function flightTileHtml(tile) {
+  const f = tile.flight || {};
+  const map = routeMapSvg(f, 'photo routemap');
+  const landed = f.state === 'landed' || f.state === 'at_gate', cancelled = f.state === 'cancelled';
+  const at = typeof f.lands_epoch === 'number' ? clockStr(f.lands_epoch) : '';
+  const delayCls = f.delay_min == null || Math.abs(f.delay_min) < 5 ? '' : f.delay_min < 0 ? 'early' : 'late';
+  const delay = f.delay_text ? ` <span class="in ${delayCls}">${esc(f.delay_text)}</span>` : '';
+  let lands = '';
+  if (!cancelled && at) {
+    lands = landed ? `<div class="lands">${t('Landed')} <b>${esc(at)}</b>${delay}</div>`
+      : `<div class="lands">${t('Lands')} <b>${esc(at)}</b> <span class="in timer" data-key="${esc(tile.key)}"></span>${delay}</div>`;
+  }
+  const bits = [];
+  if (f.gate) bits.push(t('Gate {gate}', { gate: `<b>${esc(f.gate)}</b>` }));
+  if (f.baggage) bits.push(t('Baggage {claim}', { claim: `<b>${esc(f.baggage)}</b>` }));
+  const gate = bits.length ? `<div class="gate">${bits.join(' · ')}</div>` : '';
+  const longTitle = String(tile.title || '').length > 9;
+  const img = tile.photo ? `<img src="${esc(tile.photo)}" alt="">` : '';
+  const tapAttr = tap('tile:' + tile.key, { title: tile.title, sub: tile.subtitle, kind: t('Followed flight'), photo: null, map: true,
+    svg: `<div class="m-map ${img ? 'half' : 'parts1'}">${routeMapSvg(f, 'skymap routemap')}${img}</div>`, rows: tile.details || [] });
+  return `<div class="tile flight"${tapAttr}><div class="inner">${map}
+    <div class="text"><div class="title${longTitle ? ' long' : ''}">${esc(tile.title)}</div><div class="sub">${esc(tile.subtitle)}</div>
+      <div class="detail">${esc(tile.detail)}</div>
+      <div class="body">${lands}<div class="phase ${esc(tile.tone)}">${esc(tile.phase)}</div>${gate}
+        <div class="stats"><span>${esc(tile.stats || '')}</span></div></div></div></div></div>`;
+}
+// The route map: the great circle from origin to destination dashed, the way
+// flown solid, the aircraft as a heading arrow, the two airports, and this
+// location when it falls inside the box. No basemap: nothing is fetched.
+function gcPoints(a, b, n) {
+  const r = Math.PI / 180, p1 = a[0] * r, l1 = a[1] * r, p2 = b[0] * r, l2 = b[1] * r;
+  const d = 2 * Math.asin(Math.sqrt(Math.pow(Math.sin((p2 - p1) / 2), 2) + Math.cos(p1) * Math.cos(p2) * Math.pow(Math.sin((l2 - l1) / 2), 2)));
+  const out = [];
+  if (d < 1e-9) return [a, b];
+  for (let i = 0; i <= n; i++) {
+    const f = i / n, A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+    const x = A * Math.cos(p1) * Math.cos(l1) + B * Math.cos(p2) * Math.cos(l2);
+    const y = A * Math.cos(p1) * Math.sin(l1) + B * Math.cos(p2) * Math.sin(l2);
+    const z = A * Math.sin(p1) + B * Math.sin(p2);
+    out.push([Math.atan2(z, Math.sqrt(x * x + y * y)) / r, Math.atan2(y, x) / r]);
+  }
+  return out;
+}
+function routeMapSvg(f, cls) {
+  const o = f.origin || {}, d = f.destination || {};
+  if (o.lat == null || d.lat == null) return '';
+  const W = 160, H = 90, pad = 0.16;
+  const pos = f.pos && f.pos.lat != null ? [f.pos.lat, f.pos.lon] : null;
+  const pts = [[o.lat, o.lon], [d.lat, d.lon]].concat(pos ? [pos] : []);
+  const lats = pts.map(p => p[0]), lons = pts.map(p => p[1]);
+  const lat0 = (Math.min.apply(null, lats) + Math.max.apply(null, lats)) / 2, lon0 = (Math.min.apply(null, lons) + Math.max.apply(null, lons)) / 2;
+  const cosL = Math.cos(lat0 * Math.PI / 180);
+  const spanX = Math.max(0.5, (Math.max.apply(null, lons) - Math.min.apply(null, lons)) * cosL), spanY = Math.max(0.3, Math.max.apply(null, lats) - Math.min.apply(null, lats));
+  const s = Math.min(W * (1 - 2 * pad) / spanX, H * (1 - 2 * pad) / spanY);
+  const xy = p => [W / 2 + (p[1] - lon0) * cosL * s, H / 2 - (p[0] - lat0) * s];
+  const fx = v => v.toFixed(1);
+  const inside = q => q[0] > 2 && q[0] < W - 2 && q[1] > 2 && q[1] < H - 2;
+  let out = '';
+  out += `<polyline points="${gcPoints([o.lat, o.lon], [d.lat, d.lon], 48).map(p => xy(p).map(fx).join(',')).join(' ')}" fill="none" stroke="#555" stroke-width="1.2" stroke-dasharray="3,3"/>`;
+  const trail = (f.trail || []).concat(pos ? [pos] : []);
+  if (trail.length > 1) out += `<polyline points="${trail.map(p => xy(p).map(fx).join(',')).join(' ')}" fill="none" stroke="#28dc50" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const home = f.home ? xy(f.home) : null;
+  if (home && inside(home)) out += `<circle cx="${fx(home[0])}" cy="${fx(home[1])}" r="2.2" fill="#00c8dc"/><text x="${fx(home[0])}" y="${fx(home[1] + 7)}" font-size="5" fill="#00c8dc" text-anchor="middle">${t('you')}</text>`;
+  const po = xy([o.lat, o.lon]), pdst = xy([d.lat, d.lon]);
+  const label = (q, text, colour) => {
+    // The code beside its dot, on the side away from the other airport, kept inside the box.
+    const left = q[0] > W / 2;
+    const x = Math.min(W - 2, Math.max(2, q[0] + (left ? -5 : 5))), y = Math.min(H - 3, Math.max(8, q[1] + 2.2));
+    return `<text x="${fx(x)}" y="${fx(y)}" font-size="6.5" font-weight="600" fill="${colour}" text-anchor="${left ? 'end' : 'start'}">${esc(text)}</text>`;
+  };
+  out += `<circle cx="${fx(po[0])}" cy="${fx(po[1])}" r="2.4" fill="#888"/>` + label(po, o.code || '', '#aaa');
+  out += `<circle cx="${fx(pdst[0])}" cy="${fx(pdst[1])}" r="2.4" fill="#ffb000"/>` + label(pdst, d.code || '', '#ffb000');
+  const here = pos ? xy(pos) : po;
+  const rot = pos && f.pos.track != null ? f.pos.track : 0;
+  out += `<g transform="translate(${fx(here[0])},${fx(here[1])}) rotate(${rot})"><path d="M0,-5.5 L3.6,4.5 L0,2.6 L-3.6,4.5 Z" fill="#fff"/></g>`;
+  if (f.progress_pct != null && f.state !== 'scheduled') out += `<text x="3" y="${H - 3}" font-size="6" fill="#888">${t('{pct}% of the way', { pct: f.progress_pct })}</text>`;
+  return `<svg class="${cls || 'routemap'}" viewBox="0 0 ${W} ${H}" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, Helvetica, sans-serif">
+    <rect x="0" y="0" width="${W}" height="${H}" fill="#050505"/>${out}</svg>`;
 }
 
 function conTap(c) {
@@ -1143,6 +1286,11 @@ function layout() {
     t.style.setProperty('--u', (u / 100) + 'px');
     const photo = t.querySelector('.photo');
     if (photo) photo.style.maxHeight = Math.round(h * (row ? 0.9 : 0.48)) + 'px';
+    // A route map is an inline SVG: old Safari gives it no height of its own,
+    // so it gets the photo's 16:9 in pixels, within the same cap.
+    if (photo && photo.classList.contains('routemap') && photo.clientWidth) {
+      photo.style.height = Math.min(Math.round(photo.clientWidth * 9 / 16), Math.round(h * (row ? 0.9 : 0.48))) + 'px';
+    }
   }
 
   // The column's type scales with its width: 1 unit per 1/58 of it.
@@ -1273,7 +1421,7 @@ function openStream() {
   src.addEventListener('state', ev => { onMessage(); takeState(JSON.parse(ev.data)); });
   // Sections: top-level keys, and the env section one key at a time ("env.sun"
   // changes every second and is tiny; "env.weather" is large and rare).
-  const ENV_KEYS = ['weather', 'sky', 'sun', 'satellites', 'flow', 'sky_events', 'next_up', 'last', 'units', 'timezone', 'idle', 'panel3', 'mentions', 'details', 'upcoming', 'nature', 'receivers', 'map', 'santa', 'lang'];
+  const ENV_KEYS = ['weather', 'sky', 'sun', 'satellites', 'flow', 'sky_events', 'next_up', 'last', 'units', 'timezone', 'idle', 'panel3', 'mentions', 'details', 'upcoming', 'nature', 'receivers', 'map', 'santa', 'lang', 'flights'];
   const names = ['tiles', 'env', 'events', 'idle', 'server_started', 'env.other'].concat(ENV_KEYS.map(k => 'env.' + k));
   for (const name of names) src.addEventListener(name, ev => {
     onMessage();
@@ -1358,8 +1506,19 @@ function render(s) {
       strip.unshift(`<span class="m"><span class="lbl">${t('Next up')}</span>${coming.slice(0, 3).map(i =>
         `<span class="m"${i.tap || ''}><span class="ico plane">${i.icon}</span><b>${i.t1}</b> <span class="when"${nuAttrs(i)}>${esc(whenText(i))}</span>${i.t2 ? ' · ' + i.t2 : ''}</span>`).join('')}</span>`);
     }
+    // Followed flights after their tile: landed, cancelled, or waited for.
+    const fl = e.flights || {};
+    for (const l of (fl.lines || [])) {
+      strip.push(`<span class="m"${tap('line:' + l.key, { title: l.title, sub: l.sub, kind: t('Followed flight'), photo: l.photo, rows: l.details || [] })}><span class="ico plane">${ICON.plane}</span><b>${esc(l.title)}</b> ${esc(l.text)}</span>`);
+    }
     $('mentions').classList.toggle('on', strip.length > 0);
-    setHtml('mentions', strip.join(''));
+    setHtml('mentions', `<div class="m-in">${strip.join('')}</div>`);
+    // The corner button, when the settings allow the screen to add flights.
+    const canAdd = !!fl.screen_add;
+    board.classList.toggle('follow', canAdd);
+    $('follow-btn').classList.toggle('on', canAdd);
+    if (canAdd) setHtml('follow-btn', `<span class="ico">${ICON.plane}</span>${esc(t('Follow a flight'))}<span class="plus">+</span>`);
+    if (fdOpen) renderFlightList();
     if (modalId && DETAILS[modalId]) showModal(modalId, true);
     // Timers tick in place without touching the rest of the tile: the models
     // by key for the tick, then the first tick now so no corner is blank.
@@ -1415,7 +1574,163 @@ function showModal(id, refresh) {
   if (!refresh) { clearTimeout(modalTimer); modalTimer = setTimeout(closeModal, 60000); }
 }
 function closeModal() { modalId = null; modalHtml = ''; clearTimeout(modalTimer); $('modal').classList.remove('on'); }
+
+// The Follow-a-flight dialog. Unlike the sheet it holds inputs, so taps inside
+// it are its own; the backdrop, the x, or two minutes without a tap close it.
+// Flights are looked up by number for a day, or by route (with a FlightAware
+// key), and each result row has a Follow button; the followed list has Remove.
+let fdOpen = false, fdTimer = null, fdDate = '0', fdField = null, fdSuggTimer = null;
+const fdState = { lookup: null, search: null, lookupNote: '', searchNote: '', busy: false };
+function fdTouch() { clearTimeout(fdTimer); fdTimer = setTimeout(closeFlights, 120000); }
+function openFlights() {
+  const m = $('fdialog'), box = m.querySelector('.box');
+  const W = board.clientWidth, H = board.clientHeight;
+  const sw = Math.round(Math.min(W * 0.86, 900)), sh = Math.round(H * 0.6);
+  box.style.width = sw + 'px'; box.style.height = sh + 'px'; box.style.left = Math.round((W - sw) / 2) + 'px'; box.style.top = Math.round(H * 0.03) + 'px';
+  box.style.setProperty('--u', (Math.min(sh * 0.9, sw * 0.6) / 100) + 'px');
+  fdState.lookup = fdState.search = null; fdState.lookupNote = fdState.searchNote = '';
+  closeModal();
+  fdOpen = true; m.classList.add('on');
+  renderFlightDialog();
+  fdTouch();
+}
+function closeFlights() { fdOpen = false; clearTimeout(fdTimer); $('fdialog').classList.remove('on'); }
+function flightRowHtml(r, action) {
+  const when = r.departs ? ` <span class="when">${esc(r.day ? r.day + ' ' : '')}${esc(r.departs)}${r.lands ? ' > ' + esc(r.lands) : ''}</span>` : '';
+  const btn = action === 'remove' ? `<button type="button" data-fremove="${esc(r.id)}">${esc(t('Remove'))}</button>`
+    : r.followed ? `<button type="button" disabled>${esc(t('Following'))}</button>`
+    : `<button type="button" class="go" data-ffollow="${esc(r.fa_flight_id || '')}" data-fident="${esc(r.ident_icao || r.ident_iata || '')}">${esc(t('Follow'))}</button>`;
+  return `<div class="frow"><span class="ico">${ICON.plane}</span><div class="txt"><div class="t1"><b>${esc(r.title)}</b> ${esc(r.route)}${when}</div>
+    <div class="t2 ${esc(r.tone || '')}">${esc(r.airline ? r.airline + ' · ' : '')}${esc(r.status || '')}</div></div>${btn}</div>`;
+}
+function renderFlightList() {
+  const el = $('fd-list'); if (!el) return;
+  const list = ((model && model.env && model.env.flights) || {}).list || [];
+  const html = list.length ? list.map(r => flightRowHtml(r, 'remove')).join('') : `<div class="none">${esc(t('No flights followed yet.'))}</div>`;
+  if (el.innerHTML !== html) el.innerHTML = html;
+}
+function fdChips(id) {
+  return `<div class="chips" id="${id}">${[['0', t('Today')], ['1', t('Tomorrow')], ['2', t('Day after')]].map(c =>
+    `<span class="chip${fdDate === c[0] ? ' on' : ''}" data-fdate="${c[0]}">${esc(c[1])}</span>`).join('')}</div>`;
+}
+function renderFlightDialog() {
+  const m = $('fdialog'), fl = (model && model.env && model.env.flights) || {};
+  m.querySelector('.title').textContent = t('Follow a flight');
+  const body = m.querySelector('.body');
+  const keyNote = fl.has_key ? '' : `<div class="note">${esc(t('Without a FlightAware key the board follows a flight number once it is in the air: position, speed and distance to go, but no times, gates or search by route. The key goes on the Lookups and photos settings page.'))}</div>`;
+  const search = fl.has_key ? `<h2>${esc(t('Or search a route'))}</h2>
+    <div class="fields"><input type="text" id="fd-from" placeholder="${esc(t('From: city or code'))}" autocomplete="off" autocorrect="off" autocapitalize="characters">
+      <input type="text" id="fd-to" placeholder="${esc(t('To: city or code'))}" autocomplete="off" autocorrect="off" autocapitalize="characters">
+      <button type="button" class="go" id="fd-search">${esc(t('Search'))}</button></div>
+    <div class="chips" id="fd-sugg"></div>${fdChips('fd-chips2')}<div id="fd-search-results"></div>` : '';
+  body.innerHTML = `<h2>${esc(t('Flights you follow'))}</h2><div id="fd-list"></div>
+    <h2>${esc(t('Add by flight number'))}</h2>
+    <div class="fields"><input type="text" id="fd-ident" placeholder="${esc(t('Flight number, such as WN 3012'))}" autocomplete="off" autocorrect="off" autocapitalize="characters">
+      <button type="button" class="go" id="fd-lookup">${esc(t('Look up'))}</button></div>${fdChips('fd-chips1')}<div id="fd-lookup-results"></div>${keyNote}${search}`;
+  m.querySelector('.foot').textContent = t('closes itself after two minutes without a tap');
+  renderFlightList(); renderFlightResults();
+}
+function renderFlightResults() {
+  const put = (id, rows, note) => {
+    const el = $(id); if (!el) return;
+    el.innerHTML = (note ? `<div class="note${rows ? '' : ' err'}">${esc(note)}</div>` : '') + (rows || []).map(r => flightRowHtml(r)).join('');
+  };
+  put('fd-lookup-results', fdState.lookup, fdState.lookupNote);
+  put('fd-search-results', fdState.search, fdState.searchNote);
+  for (const c of $('fdialog').querySelectorAll('.chip[data-fdate]')) c.classList.toggle('on', c.getAttribute('data-fdate') === fdDate);
+}
+async function fdGet(url) {
+  const r = await fetch(url, { cache: 'no-store' });
+  return await r.json();
+}
+async function fdPost(url, params) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: params.toString() });
+  return await r.json();
+}
+async function fdLookup() {
+  const ident = ($('fd-ident') || {}).value || '';
+  if (!ident.trim()) { fdState.lookupNote = t('Type a flight number first.'); fdState.lookup = null; renderFlightResults(); return; }
+  fdState.lookupNote = t('Looking up {ident}...', { ident: ident.trim().toUpperCase() }); fdState.lookup = null; renderFlightResults();
+  try {
+    const j = await fdGet('/flights/lookup?ident=' + encodeURIComponent(ident) + '&date=' + encodeURIComponent(fdDate));
+    fdState.lookup = j.results || []; fdState.lookupNote = j.ok ? '' : (j.message || t('Nothing found.'));
+  } catch (_) { fdState.lookup = null; fdState.lookupNote = t('The board did not answer. Try again.'); }
+  renderFlightResults();
+}
+async function fdSearch() {
+  const from = ($('fd-from') || {}).value || '', to = ($('fd-to') || {}).value || '';
+  if (!from.trim() || !to.trim()) { fdState.searchNote = t('Name both airports: a code (RDU) or a city.'); fdState.search = null; renderFlightResults(); return; }
+  fdState.searchNote = t('Searching...'); fdState.search = null; renderFlightResults();
+  try {
+    const j = await fdGet('/flights/search?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to) + '&date=' + encodeURIComponent(fdDate));
+    fdState.search = j.results || []; fdState.searchNote = j.ok ? '' : (j.message || t('Nothing found.'));
+  } catch (_) { fdState.search = null; fdState.searchNote = t('The board did not answer. Try again.'); }
+  renderFlightResults();
+}
+async function fdFollow(btn) {
+  const p = new URLSearchParams();
+  if (btn.getAttribute('data-ffollow')) p.append('fa_flight_id', btn.getAttribute('data-ffollow'));
+  else p.append('ident', btn.getAttribute('data-fident'));
+  p.append('date', fdDate);
+  btn.disabled = true; btn.textContent = t('Following...');
+  try {
+    const j = await fdPost('/flights/follow', p);
+    if (j.flights && model) { model.env = model.env || {}; model.env.flights = Object.assign({}, model.env.flights || {}, j.flights); }
+    const mark = rows => { for (const r of rows || []) if ((j.id && r.id === j.id) || (btn.getAttribute('data-ffollow') && r.fa_flight_id === btn.getAttribute('data-ffollow'))) { r.followed = true; r.id = j.id; } };
+    mark(fdState.lookup); mark(fdState.search);
+    if (!j.ok) { fdState.lookupNote = j.message || t('Could not follow it.'); }
+    renderFlightList(); renderFlightResults();
+  } catch (_) { btn.disabled = false; btn.textContent = t('Follow'); }
+}
+async function fdRemove(btn) {
+  const p = new URLSearchParams(); p.append('id', btn.getAttribute('data-fremove'));
+  btn.disabled = true;
+  try {
+    const j = await fdPost('/flights/unfollow', p);
+    if (j.flights && model) { model.env = model.env || {}; model.env.flights = Object.assign({}, model.env.flights || {}, j.flights); }
+    for (const rows of [fdState.lookup, fdState.search]) for (const r of rows || []) if (r.id === btn.getAttribute('data-fremove')) { r.followed = false; r.id = null; }
+    renderFlightList(); renderFlightResults();
+  } catch (_) { btn.disabled = false; }
+}
+async function fdSuggest() {
+  const el = fdField; if (!el) return;
+  const q = el.value.trim();
+  const box = $('fd-sugg'); if (!box) return;
+  if (q.length < 2) { box.innerHTML = ''; return; }
+  try {
+    const j = await fdGet('/flights/airports?q=' + encodeURIComponent(q));
+    if (fdField !== el || el.value.trim() !== q) return;
+    box.innerHTML = (j.results || []).slice(0, 5).map(a => `<span class="chip" data-fcode="${esc(a.code)}"><b>${esc(a.code)}</b> ${esc(a.city || a.name)}${a.region ? ', ' + esc(a.region) : ''}</span>`).join('');
+  } catch (_) { box.innerHTML = ''; }
+}
+$('fdialog').addEventListener('click', function (ev) {
+  fdTouch();
+  const el = ev.target;
+  if (el === $('fdialog') || (el.closest && el.closest('[data-fclose]'))) { closeFlights(); return; }
+  const chip = el.closest ? el.closest('.chip[data-fdate]') : null;
+  if (chip) { fdDate = chip.getAttribute('data-fdate'); renderFlightResults(); return; }
+  const code = el.closest ? el.closest('.chip[data-fcode]') : null;
+  if (code && fdField) { fdField.value = code.getAttribute('data-fcode'); $('fd-sugg').innerHTML = ''; return; }
+  if (el.id === 'fd-lookup') { fdLookup(); return; }
+  if (el.id === 'fd-search') { fdSearch(); return; }
+  if (el.getAttribute && el.getAttribute('data-ffollow') !== null) { fdFollow(el); return; }
+  if (el.getAttribute && el.getAttribute('data-fremove')) { fdRemove(el); return; }
+});
+$('fdialog').addEventListener('keydown', function (ev) {
+  fdTouch();
+  if (ev.key !== 'Enter') return;
+  if (ev.target.id === 'fd-ident') { ev.preventDefault(); ev.target.blur(); fdLookup(); }
+  else if (ev.target.id === 'fd-from' || ev.target.id === 'fd-to') { ev.preventDefault(); ev.target.blur(); fdSearch(); }
+});
+$('fdialog').addEventListener('input', function (ev) {
+  fdTouch();
+  if (ev.target.id === 'fd-from' || ev.target.id === 'fd-to') { fdField = ev.target; clearTimeout(fdSuggTimer); fdSuggTimer = setTimeout(fdSuggest, 300); }
+});
+$('fdialog').addEventListener('focusin', function (ev) { if (ev.target.id === 'fd-from' || ev.target.id === 'fd-to') fdField = ev.target; });
+$('follow-btn').addEventListener('click', function (ev) { ev.stopPropagation(); if (fdOpen) closeFlights(); else openFlights(); });
+
 document.addEventListener('click', function (ev) {
+  if (fdOpen) return;                       // the dialog handles its own taps
   const m = $('modal');
   if (m.classList.contains('on')) {
     // Any tap closes it, unless it is inside the sheet on a nested tappable (none today).

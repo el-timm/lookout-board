@@ -172,6 +172,20 @@ details.plain pre { background: var(--bg); border: 1px solid var(--line2); borde
 @media (prefers-reduced-motion: reduce) {
   .pill, details.advanced > summary::before { transition: none; }
 }
+/* Flights you follow (the Aircraft page): the list and the add and search fields. */
+#flights-card h3 { margin: 18px 0 4px; font-size: 15px; color: var(--bright); }
+.fl-fields { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.fl-fields input[type=text] { flex: 1 1 160px; width: auto; }
+.fl-fields select { width: auto; flex: 0 0 auto; }
+.flrow { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.flrow .txt { flex: 1 1 auto; min-width: 0; }
+.flrow .t1 { color: var(--bright); line-height: 1.4; }
+.flrow .t1 b { color: var(--amber); font-weight: 600; }
+.flrow .t1 .when { color: var(--help); }
+.flrow .t2 { color: var(--help); font-size: 13px; line-height: 1.4; }
+.flrow .t2.arrival { color: var(--green); } .flrow .t2.warning { color: var(--yellow); } .flrow .t2.alert { color: var(--red); }
+.flrow button { flex: 0 0 auto; }
+p.help.err { color: var(--red); }
 .keyrow { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 10px 0; font-size: 14px; }
 .keyrow .k { color: var(--bright); }
 .keyrow .state { white-space: nowrap; }

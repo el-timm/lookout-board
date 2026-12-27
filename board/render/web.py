@@ -12,6 +12,8 @@ Stdlib HTTP server in a daemon thread. Endpoints:
   GET  /events       the same, pushed as Server-Sent Events (docs/push-updates.md)
   POST /simulate/aircraft   inject a fake arrival for 45 s
   POST /simulate/train      inject a train detection
+  GET  /flights.json        the followed flights (board/flights.py); /flights/lookup,
+                            /flights/search, /flights/airports; POST /flights/follow, /flights/unfollow
 """
 
 from __future__ import annotations
@@ -53,7 +55,7 @@ SSE_DEBUG_ONLY = ("sightings", "uptime_s", "events")
 # the sun part changes every loop but is tiny, while the weather, sky and
 # details parts are large and change rarely. The client knows these names.
 SSE_ENV_KEYS = ("weather", "sky", "sun", "satellites", "flow", "sky_events", "next_up", "last", "units", "timezone",
-                "idle", "panel3", "mentions", "details", "upcoming", "nature", "receivers", "map", "santa", "lang")
+                "idle", "panel3", "mentions", "details", "upcoming", "nature", "receivers", "map", "santa", "lang", "flights")
 SSE_PING_S = 15
 STATIC_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml",
                 ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
@@ -232,7 +234,7 @@ def _handler(cfg: Config, state: BoardState):
                 q = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
                 saved = "saved" in q
                 extra = admin.page_extra(cfg, path[7:], moved=unquote(q.get("moved", [""])[0]), saved=saved,
-                                         rx=state.snapshot()["env"].get("receivers") or {}, sources=state.sources)
+                                         rx=state.snapshot()["env"].get("receivers") or {}, sources=state.sources, flights=state.flights)
                 self._send(200, admin.settings_page(cfg, path[7:], saved=saved, extra=extra).encode(), "text/html; charset=utf-8")
             elif path == "/frame.png":
                 self._send(200, state.frame(), "image/png")
@@ -284,6 +286,60 @@ def _handler(cfg: Config, state: BoardState):
                 self._send(200, json.dumps(state.snapshot()).encode(), "application/json")
             elif path == "/events":
                 self._events()
+            elif path == "/flights.json" or path.startswith("/flights/"):
+                self._flights_get(path)
+            else:
+                self._send(404, b"not found", "text/plain")
+
+        # Followed flights (board/flights.py) ---------------------------------
+
+        def _flights_allowed(self) -> bool:
+            """The kiosk may follow flights unless the Aircraft page says not;
+            the settings pages always may (the request names them)."""
+            if cfg.flights.screen_add:
+                return True
+            return "/admin" in (self.headers.get("Referer") or "")
+
+        def _json(self, code: int, obj) -> None:
+            self._send(code, json.dumps(obj).encode(), "application/json")
+
+        def _flights_get(self, path: str) -> None:
+            fl = state.flights
+            if fl is None:
+                self._json(503, {"ok": False, "message": "flights are not available"}); return
+            q = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+            arg = lambda k: (q.get(k) or [""])[0].strip()
+            if path == "/flights.json":
+                self._json(200, dict(fl.summary(), lines=state.snapshot()["env"].get("flights", {}).get("lines", [])))
+            elif path == "/flights/airports":
+                self._json(200, {"ok": True, "results": [{"code": fl.airports.code(a), "icao": a["icao"], "name": a["name"], "city": a["city"], "region": a["region"], "country": a["country"]}
+                                                        for a in fl.airports.search(arg("q"))]})
+            elif not self._flights_allowed():
+                self._json(403, {"ok": False, "message": t("Following flights from the screen is switched off on the Aircraft settings page.")})
+            elif path == "/flights/lookup":
+                rows, msg = fl.lookup(arg("ident"), arg("date"))
+                self._json(200, {"ok": bool(rows), "results": rows, "message": msg})
+            elif path == "/flights/search":
+                rows, msg = fl.search(arg("from"), arg("to"), arg("date"))
+                self._json(200, {"ok": bool(rows), "results": rows, "message": msg})
+            else:
+                self._send(404, b"not found", "text/plain")
+
+        def _flights_post(self, path: str) -> None:
+            fl = state.flights
+            if fl is None:
+                self._json(503, {"ok": False, "message": "flights are not available"}); return
+            if not self._flights_allowed():
+                self._json(403, {"ok": False, "message": t("Following flights from the screen is switched off on the Aircraft settings page.")}); return
+            length = int(self.headers.get("Content-Length") or 0)
+            form = parse_qs(self.rfile.read(length).decode(), keep_blank_values=True)
+            arg = lambda k: (form.get(k) or [""])[0].strip()
+            if path == "/flights/follow":
+                fid, msg = fl.follow(fa_flight_id=arg("fa_flight_id") or None, ident=arg("ident") or None, when=arg("date") or None)
+                self._json(200, {"ok": fid is not None, "id": fid, "message": msg, "flights": fl.summary()})
+            elif path == "/flights/unfollow":
+                ok = fl.unfollow(arg("id"))
+                self._json(200, {"ok": ok, "message": "" if ok else t("That flight is no longer in the list."), "flights": fl.summary()})
             else:
                 self._send(404, b"not found", "text/plain")
 
@@ -400,6 +456,16 @@ def _handler(cfg: Config, state: BoardState):
                 self.close_connection = True
 
         def do_POST(self):
+            if self.path.startswith("/flights/"):
+                self._flights_post(self.path.split("?")[0])
+                return
+            if self.path == "/simulate/flight":
+                # A followed flight most of the way here (board/flights.py).
+                det = state.flights.simulate() if state.flights else None
+                if det:
+                    state.simulate_generic(det)
+                self._send(200, b"ok" if det else b"nothing to simulate", "text/plain")
+                return
             if self.path == "/admin/location/main-airport":
                 length = int(self.headers.get("Content-Length") or 0)
                 form = parse_qs(self.rfile.read(length).decode(), keep_blank_values=True)
@@ -471,7 +537,7 @@ def _handler(cfg: Config, state: BoardState):
                     cfgmod.reload_if_changed(cfg)      # the manager diffs the new list on its next tick
                     log.info("receivers saved: %s", ", ".join(f"{r['device']}:{r['listen']}" for r in entries) or "none")
                 except ValueError as e:
-                    extra = admin.page_extra(cfg, "radios", rx=state.snapshot()["env"].get("receivers") or {}, sources=state.sources)
+                    extra = admin.page_extra(cfg, "radios", rx=state.snapshot()["env"].get("receivers") or {}, sources=state.sources, flights=state.flights)
                     self._send(400, admin.settings_page(cfg, "radios", error=str(e), extra=extra).encode(), "text/html; charset=utf-8")
                     return
                 self._redirect("/admin/radios?saved=1")
@@ -516,7 +582,7 @@ def _handler(cfg: Config, state: BoardState):
                         cfgmod.reload_if_changed(cfg)      # apply now, so the page re-renders with the new values
                         log.info("settings saved and applied: %s", {f"{s}.{k}": v for (s, k), v in values.items()})
                 except ValueError as e:
-                    extra = admin.page_extra(cfg, pid, rx=state.snapshot()["env"].get("receivers") or {}, sources=state.sources)
+                    extra = admin.page_extra(cfg, pid, rx=state.snapshot()["env"].get("receivers") or {}, sources=state.sources, flights=state.flights)
                     self._send(400, admin.settings_page(cfg, pid, error=str(e), extra=extra).encode(), "text/html; charset=utf-8")
                     return
                 self.send_response(303)

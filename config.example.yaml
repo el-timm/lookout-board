@@ -192,8 +192,13 @@ enrich:
   # To send a User-Agent of your own wording instead, set it here; the
   # contact above is still folded in.
   # user_agent: ""
-  # Optional FlightAware AeroAPI key for routes adsbdb does not know.
-  # Personal tier: first $5/month free, $0.005 per flight lookup.
+  # Optional FlightAware AeroAPI key (flightaware.com/aeroapi). With it a
+  # followed flight (the kiosk's Follow-a-flight button, or the Aircraft
+  # settings page) gets its schedule, gates, delays, the expected landing and
+  # a search by route; it is also used for routes adsbdb does not know.
+  # Personal tier: the first $5 a month free, $0.005 per status call, $0.02
+  # per schedule search; a followed flight costs about a quarter. The Lookups
+  # settings page counts this month's calls.
   aeroapi_key: ""
   # A looked-up route must have an endpoint within this many nm of the
   # location, or it is a stale route for a reused flight number.
@@ -229,6 +234,19 @@ weather:
 # A push to GitHub is a release: the board fetches it, installs it, proves it
 # imports, and restarts itself when the screen is quiet. The home page shows
 # the version that runs and whether an update is waiting.
+# Flights you follow (board/flights.py): added from the kiosk's corner button
+# or the Aircraft settings page, kept in .cache/flights.json, not here. A
+# followed flight is a Next up row while it is hours out, the first tile from
+# the moment it leaves the gate (the route map, the landing countdown, the
+# delay, the gate), then a line in the bottom bar for about three hours.
+flights:
+  # How long a landed flight keeps its tile, with the gate, the baggage claim
+  # and how early or late it was, before dropping to the bar.
+  landed_hold_min: 30
+  # The Follow-a-flight button on the kiosk. false: flights are added only on
+  # the settings pages (a board in a lobby, say).
+  screen_add: true
+
 updates:
   # automatic: install and restart on its own. notify: say an update is
   # waiting on the home page and install on its button. off: never look.

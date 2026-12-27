@@ -26,7 +26,6 @@ LOOKUP_CACHE_DAYS = 30      # JSON lookup files untouched this long are deleted 
 
 ADSBDB = "https://api.adsbdb.com/v0"
 PLANESPOTTERS = "https://api.planespotters.net/pub/photos/hex/{hex}"
-AEROAPI = "https://aeroapi.flightaware.com/aeroapi/flights/{ident}"
 CACHE_TTL_S = 24 * 3600
 
 
@@ -37,6 +36,10 @@ class Enricher:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.session = requests.Session()
         self.session.headers["User-Agent"] = cfg.enrich.user_agent
+        # One door to FlightAware, shared with the followed flights, so the
+        # monthly count on the Lookups page covers every call.
+        from board.flights import AeroApi
+        self.aero = AeroApi(cfg, self.session)
         self._sighting_photos: dict[str, tuple[float, dict]] = {}
         self._next_purge = 0.0
 
@@ -135,19 +138,14 @@ class Enricher:
         return True
 
     def aeroapi_route(self, ident: str, direction: str | None = None) -> dict:
-        key = self.cfg.enrich.aeroapi_key
-        if not key:
+        if not self.aero.enabled():
             return {}
 
         def fetch():
-            r = self.session.get(
-                AEROAPI.format(ident=ident),
-                headers={"x-apikey": key},
-                params={"max_pages": 1},
-                timeout=10,
-            )
-            r.raise_for_status()
-            return r.json()
+            d = self.aero.get(f"/flights/{ident}", {"max_pages": 1})
+            if d is None:
+                raise requests.RequestException("AeroAPI did not answer")
+            return d
 
         # Legs change through the day, so this cache is short and keyed by direction.
         d = self._cached(f"aeroapi-{ident}-{direction or 'any'}", fetch, ttl=3 * 3600)

@@ -183,6 +183,17 @@ class UpdatesCfg:
 
 
 @dataclass
+class FlightsCfg:
+    """Flights followed from the kiosk or the Aircraft page (board/flights.py)."""
+    # A flight that has landed keeps its tile this long (gate, baggage, how
+    # early or late), then drops to a line in the bottom bar.
+    landed_hold_min: float = 30
+    # The Follow-a-flight button on the kiosk. Off: flights are added only
+    # on the settings pages (a board in a lobby, say).
+    screen_add: bool = True
+
+
+@dataclass
 class DisplayCfg:
     width: int
     height: int
@@ -239,6 +250,7 @@ class Config:
     weather: WeatherCfg = field(default_factory=WeatherCfg)
     birds: BirdsCfg = field(default_factory=BirdsCfg)
     updates: UpdatesCfg = field(default_factory=UpdatesCfg)
+    flights: FlightsCfg = field(default_factory=FlightsCfg)
     # Extra feeds (docs/more-sources.md): {name: {enabled: bool, ...settings}}.
     sources: dict = field(default_factory=dict)
     # RTL-SDR dongles and what each listens to (board/receivers/presets.py):
@@ -302,6 +314,7 @@ def load(path: str | Path = "config.yaml") -> Config:
         weather=WeatherCfg(**_known(WeatherCfg, raw.get("weather", {}), "weather")),
         birds=BirdsCfg(**_known(BirdsCfg, raw.get("birds", {}), "birds")),
         updates=UpdatesCfg(**_known(UpdatesCfg, raw.get("updates") or {}, "updates")),
+        flights=FlightsCfg(**_known(FlightsCfg, raw.get("flights") or {}, "flights")),
         sources={k: dict(v or {}) for k, v in (raw.get("sources") or {}).items()},
         receivers=_normalise_receivers(raw.get("receivers")),
         raw=raw,
@@ -396,7 +409,7 @@ def reload_if_changed(cfg: Config) -> bool:
     except Exception:  # a half-written or invalid file: keep running on the old values
         cfg.mtime = mtime
         return False
-    for section in ("location", "aircraft", "rail", "events", "enrich", "display", "weather", "birds"):
+    for section in ("location", "aircraft", "rail", "events", "enrich", "display", "weather", "birds", "updates", "flights"):
         getattr(cfg, section).__dict__.update(getattr(new, section).__dict__)
     cfg.sources.clear(); cfg.sources.update(new.sources)
     cfg.airports[:] = new.airports
@@ -451,7 +464,9 @@ TUNABLES = [
     ("rail", "amtrak_poll_s", float, "Amtrak poll interval", "How often to fetch the Amtrak tracker."),
     ("enrich", "route_sanity_nm", float, "Route sanity distance", "A looked-up route must have an endpoint within this distance, or it is a stale route for a reused flight number."),
     ("enrich", "contact", "text", "Contact for lookups", "A way to reach you (an email address or a web page), sent in the User-Agent of every lookup. planespotters.net asks for one before it serves photos; Wikimedia refuses made-up ones. Blank: the lookups say only that this is a Lookout board."),
-    ("enrich", "aeroapi_key", "secret", "FlightAware AeroAPI key", "Optional. Used only for routes the free database does not know."),
+    ("enrich", "aeroapi_key", "secret", "FlightAware AeroAPI key", "Optional, from flightaware.com/aeroapi (the Personal tier is free up to $5 a month). With it a followed flight gets its schedule, gates, delays, the expected landing, and a search by route; without it the board follows a flight number once it is in the air. Also used for routes the free database does not know."),
+    ("flights", "landed_hold_min", float, "Keep a landed flight up for", "A followed flight that has landed keeps its tile this long, with the gate, the baggage claim and how early or late it was; then it drops to a line in the bottom bar for about three hours."),
+    ("flights", "screen_add", bool, "Let the screen add flights", "The Follow-a-flight button at the bottom right of the kiosk. Off: flights are followed only from this page."),
     ("rail", "amtrak_heads_up_nm", float, "Warn me when a train is within", "An Amtrak train approaching within this distance gets its tile early with a countdown."),
     ("rail", "eot_near_db", float, "Freight train is here at", "End-of-train radio: a packet at or above this level (dB over the receiver's noise floor) means the train is passing now; weaker packets from a unit getting louder give a heads-up."),
     ("rail", "amtrak_station", "text", "Amtrak station code", "Nearest Amtrak station on the line, for the next train due: the three-letter code Amtrak uses, such as CYN. Blank: off."),
@@ -515,6 +530,7 @@ SETTING_UI = {
     ("events", "cooldown_s"): {"unit": "s", "min": 0, "max": 3600, "step": 30, "preview": "seconds"},
     ("events", "train_hold_s"): {"unit": "s", "min": 30, "max": 900, "step": 30, "preview": "seconds"},
     ("events", "max_tiles"): {"min": 1, "max": 4, "control": "stepper"},
+    ("flights", "landed_hold_min"): {"unit": "min", "min": 5, "max": 120, "step": 5, "preview": "minutes_plain"},
     ("display", "nature_others_max"): {"min": 0, "max": 6, "control": "stepper", "preview": "nature_others"},
     ("display", "idle_rotate_s"): {"unit": "s", "min": 5, "max": 60, "step": 5, "preview": "seconds"},
     ("display", "brightness"): {"unit": "%", "min": 1, "max": 100, "step": 1},
@@ -624,8 +640,9 @@ ADMIN_PAGES = [
     ("screen", "Screen", "screen", "What the board shows, and what fills it between passes.",
      [("display", "name"), ("display", "language"), ("display", "panel3"), ("display", "idle"), ("events", "max_tiles"), ("display", "live_timer"), ("display", "santa")],
      [("display", "brightness"), ("display", "idle_rotate_s")]),
-    ("aircraft", "Aircraft", "aircraft", "Which aircraft get a tile, and how early.",
-     [("aircraft", "radius_nm"), ("aircraft", "max_alt_ft"), ("aircraft", "heads_up_min"), ("aircraft", "military_radius_nm")],
+    ("aircraft", "Aircraft", "aircraft", "Which aircraft get a tile, and how early; the flights you follow.",
+     [("aircraft", "radius_nm"), ("aircraft", "max_alt_ft"), ("aircraft", "heads_up_min"), ("aircraft", "military_radius_nm"),
+      ("#", "Flights you follow"), ("flights", "landed_hold_min"), ("flights", "screen_add")],
      [("aircraft", "high_radius_nm"), ("aircraft", "arrivals_watch_nm"), ("events", "linger_s"), ("events", "cooldown_s"),
       ("aircraft", "poll_s"), ("aircraft", "api_supplement"), ("aircraft", "api_supplement_s")]),
     ("trains", "Trains", "trains", "Amtrak from the public tracker, freight from the end-of-train radio.",
