@@ -658,7 +658,8 @@ def blurb_of(page_id: str) -> str:
 
 
 RAW_HEADERS = {"adsb": "time      type        hex     reg       callsign     alt   kt  trk        lat         lon     vr   sqk",
-               "eot": "time      link  unit      brake pipe  battery     rear      light  arm      msg  fec"}
+               "eot": "time      link  unit      brake pipe  battery     rear      light  arm      msg  fec",
+               "ais": "time      ch  type                   mmsi       what the message says"}
 TUNE_SECTION = """<div class="tune" style="border:1px solid #333;border-radius:4px;padding:12px 14px;margin:0 0 14px;background:#161616">
 <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end">
   <div><div style="color:#777;font-size:12px;text-transform:uppercase;letter-spacing:.06em">Gain (dB)</div>{{GAIN_FIELD}}</div>
@@ -736,8 +737,53 @@ RAW_PAGE_BODY = """<p class="intro">{{INTRO}}</p>
       + pad(f[13] === '1' ? 'on' : f[13] === '0' ? 'off' : '', 7) + pad(f[11], 9) + pad(f[10], 5) + (f[5] && f[5] !== '0' ? '~' + f[5] + 'b' : '')
       + (f[14] === '1' ? '  turbine' : '') + (f[15] === '1' ? '  valve' : '');
   }
+  // AIS: the payload is 6 bits per character; the first 6 bits are the type, the next 30 the MMSI.
+  var AIS_TYPES = {1: 'position', 2: 'position', 3: 'position', 4: 'base station', 5: 'ship name and voyage', 9: 'aircraft (SAR)',
+    18: 'position (class B)', 19: 'position (class B)', 21: 'aid to navigation', 24: 'ship name (class B)', 27: 'position (long range)'};
+  function aisBits(payload) {
+    var bits = '';
+    for (var i = 0; i < payload.length; i++) {
+      var v = payload.charCodeAt(i) - 48; if (v > 40) v -= 8;
+      if (v < 0 || v > 63) return null;
+      bits += ('000000' + v.toString(2)).slice(-6);
+    }
+    return bits;
+  }
+  function u(bits, a, n) { return bits.length >= a + n ? parseInt(bits.substr(a, n), 2) : null; }
+  function sg(bits, a, n) { var v = u(bits, a, n); if (v == null) return null; return v >= (1 << (n - 1)) ? v - (1 << n) : v; }
+  function txt(bits, a, n) {
+    var out = '';
+    for (var i = a; i + 6 <= Math.min(bits.length, a + n); i += 6) { var c = parseInt(bits.substr(i, 6), 2); out += c < 32 ? String.fromCharCode(c + 64) : String.fromCharCode(c); }
+    return out.replace(/@.*$/, '').trim();
+  }
+  function pos(bits, lonAt, latAt) {
+    var lon = sg(bits, lonAt, 28), lat = sg(bits, latAt, 27);
+    if (lon == null || lat == null || lon === 0x6791AC0 || lat === 0x3412140) return 'no fix';
+    return (lat / 600000).toFixed(4) + ', ' + (lon / 600000).toFixed(4);
+  }
+  function formatAis(line) {
+    // !AIVDM,fragments,fragment,id,channel,payload,fill*checksum
+    var f = line.split(',');
+    if (f.length < 7 || f[0].slice(-5) !== 'AIVDM') return line;
+    var ch = f[4] || '-', payload = f[5] || '';
+    if (!payload) return pad(ch, 4) + pad('empty', 23) + pad('', 11) + 'noise: nothing in the message, yet the checksum passed';
+    if (f[2] !== '1') return pad(ch, 4) + pad('part ' + f[2] + ' of ' + f[1], 23) + pad('', 11) + 'continuation of the message above';
+    var bits = aisBits(payload); if (!bits) return line;
+    var type = u(bits, 0, 6), mmsi = u(bits, 8, 30), name = AIS_TYPES[type], what = '';
+    if (type === 1 || type === 2 || type === 3) what = pos(bits, 61, 89) + '  ' + (u(bits, 50, 10) / 10).toFixed(1) + ' kt  course ' + (u(bits, 116, 12) / 10).toFixed(0) + '\u00b0';
+    else if (type === 18 || type === 19) what = pos(bits, 57, 85) + '  ' + (u(bits, 46, 10) / 10).toFixed(1) + ' kt  course ' + (u(bits, 112, 12) / 10).toFixed(0) + '\u00b0';
+    else if (type === 4) what = pos(bits, 79, 107);
+    else if (type === 5) what = (txt(bits, 112, 120) || '(name in part 2)') + '  call ' + txt(bits, 70, 42);
+    else if (type === 24) what = u(bits, 38, 2) === 0 ? txt(bits, 40, 120) : 'part B: type and size';
+    else if (type === 21) what = txt(bits, 43, 120) + '  ' + pos(bits, 164, 192);
+    else if (type === 27) what = (sg(bits, 44, 18) / 600).toFixed(2) + ', ' + (sg(bits, 62, 17) / 600).toFixed(2);
+    var odd = !name || mmsi == null || mmsi < 100000000 || mmsi > 999999999;
+    if (odd) what = 'likely noise: ' + (name ? 'an MMSI that is not nine digits' : 'type ' + type + ' is not something a boat sends on its own') + ', from a signal at the noise floor';
+    return pad(ch, 4) + pad((type == null ? '?' : type) + ' ' + (name || 'binary / other'), 23) + pad(mmsi == null ? '' : mmsi, 11) + what;
+  }
   function format(line, reg) {
     if (kind === 'eot') return formatEot(line);
+    if (kind === 'ais') return formatAis(line);
     if (kind !== 'adsb' || line.slice(0, 4) !== 'MSG,') return line;
     // BaseStation: MSG,type,session,aircraft,hex,flight,dateGen,timeGen,dateLog,timeLog,callsign,alt,gs,track,lat,lon,vr,squawk,alert,emerg,spi,ground
     var f = line.split(',');
@@ -781,7 +827,7 @@ RAW_WHAT = {
            "Battery is the device's condition and charge. Rear says whether the last car is moving; light whether the red marker is lit. "
            "Arm is Normal, Arming or Armed (emergency braking from the rear enabled). Msg is the 3-bit message type, fec how many bits the "
            "check code had to repair. Between packets the console's PASS line sums up a train once it has gone. Silence between trains is normal.",
-    "ais": "AIS-catcher's output: the NMEA sentences (!AIVDM) exactly as the boats sent them, one per message, with the channel and the signal level. Silence is normal unless a boat with AIS is in range.",
+    "ais": "AIS-catcher's output, one NMEA sentence (!AIVDM) per message as the boat sent it; the page decodes the type, the MMSI and the position or name from its 6-bit payload. Boats send position reports (types 1, 2, 3, 18) every few seconds and their name (types 5, 24) every six minutes. A lone message of an odd type, an empty payload, or an MMSI that is not nine digits is almost always noise that happened to pass the checksum, and is marked as such. Silence is normal unless a boat with AIS is in range.",
 }
 
 
