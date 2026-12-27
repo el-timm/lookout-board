@@ -27,6 +27,7 @@ import requests
 
 from board.config import Config
 from board.geo import NM_PER_KM, bearing_deg, compass, haversine_nm
+from board.i18n import t
 from board.sun import local_tz
 
 log = logging.getLogger(__name__)
@@ -67,8 +68,9 @@ def nearby_pads_sentence(cfg: Config) -> str:
     def km(d: float) -> str:
         return f"{round(d, -2) if d >= 1000 else round(d, -1):,.0f}"
     (d1, n1), (d2, n2) = near
-    where = place_name(cfg) if (cfg.location.place or "").strip() else "here"
-    return f"From {where}, {n1} is about {km(d1)} km away and {n2} about {km(d2)}."
+    where = place_name(cfg) if (cfg.location.place or "").strip() else t("here")
+    return t("From {where}, {site1} is about {km1} km away and {site2} about {km2}.",
+             where=where, site1=n1, km1=km(d1), site2=n2, km2=km(d2))
 
 
 def _epoch(iso: str | None) -> float | None:
@@ -170,7 +172,7 @@ class LaunchSource:
             return None
         rocket = ((launch.get("rocket") or {}).get("configuration") or {})
         pad = launch.get("pad") or {}
-        place = (pad.get("location") or {}).get("name") or pad.get("name") or "the pad"
+        place = (pad.get("location") or {}).get("name") or pad.get("name") or t("the pad")
         place = place.split(",")[0].strip()
         image = launch.get("image")
         if isinstance(image, dict):                   # the 2.3 shape, in case the feed moves
@@ -178,7 +180,7 @@ class LaunchSource:
         return {
             "id": launch.get("id") or launch.get("slug") or launch.get("name"),
             "name": launch.get("name") or "",
-            "rocket": rocket.get("name") or rocket.get("full_name") or "Rocket",
+            "rocket": rocket.get("name") or rocket.get("full_name") or t("Rocket"),
             "rocket_full": rocket.get("full_name") or rocket.get("name") or "",
             "provider": (launch.get("launch_service_provider") or {}).get("name") or "",
             "mission": (launch.get("mission") or {}).get("name") or "",
@@ -215,41 +217,44 @@ class LaunchSource:
         return datetime.fromtimestamp(epoch, local_tz(self.cfg)).strftime("%a %-I:%M%p").lower().capitalize()
 
     def _details(self, p: dict) -> list[list[str]]:
-        rows = [["Mission", p["mission"] + (f" ({p['mission_type']})" if p["mission_type"] and p["mission"] else p["mission_type"])],
-                ["Rocket", p["rocket_full"]], ["Provider", p["provider"]],
-                ["Pad", f"{p['pad']}, {p['place_full']}" if p["pad"] and p["place_full"] else p["pad"] or p["place_full"]],
-                ["Distance", f"{p['km']:.0f} km ({p['km'] / 1.609:.0f} mi) to the {p['dir']}, bearing {p['bearing']:.0f}°"],
-                ["Liftoff (NET)", self._clock(p["net"])]]
+        rows = [[t("Mission"), p["mission"] + (f" ({p['mission_type']})" if p["mission_type"] and p["mission"] else p["mission_type"])],
+                [t("Rocket"), p["rocket_full"]], [t("Provider"), p["provider"]],
+                [t("Pad"), f"{p['pad']}, {p['place_full']}" if p["pad"] and p["place_full"] else p["pad"] or p["place_full"]],
+                [t("Distance"), t("{km} km ({mi} mi) to the {dir}, bearing {bearing}°",
+                                  km=f"{p['km']:.0f}", mi=f"{p['km'] / 1.609:.0f}", dir=p["dir"], bearing=f"{p['bearing']:.0f}")],
+                [t("Liftoff (NET)"), self._clock(p["net"])]]
         if p["window_start"] and p["window_end"] and p["window_end"] > p["window_start"]:
-            rows.append(["Window", f"{self._clock(p['window_start'])} to {self._clock(p['window_end'])}"])
-        rows += [["Sky here", "dark: a night launch" if p["night"] else "daylight"],
-                 ["Status", p["status"]],
-                 ["Weather go", f"{p['probability']}%" if p["probability"] is not None else ""],
-                 ["Launch Library", p["url"]]]
+            rows.append([t("Window"), t("{start} to {end}", start=self._clock(p["window_start"]), end=self._clock(p["window_end"]))])
+        rows += [[t("Sky here"), t("dark: a night launch") if p["night"] else t("daylight")],
+                 [t("Status"), p["status"]],
+                 [t("Weather go"), f"{p['probability']}%" if p["probability"] is not None else ""],
+                 [t("Launch Library"), p["url"]]]
         return [[k, v] for k, v in rows if v]
 
     def _sub(self, p: dict) -> str:
         if p["night"]:
-            return f"night launch: look {p['dir']}, low; visible a couple of minutes after liftoff if the sky is clear"
-        return f"daylight launch: look {p['dir']}, low; a faint plume a couple of minutes after liftoff if the sky is very clear"
+            return t("night launch: look {dir}, low; visible a couple of minutes after liftoff if the sky is clear", dir=p["dir"])
+        return t("daylight launch: look {dir}, low; a faint plume a couple of minutes after liftoff if the sky is very clear", dir=p["dir"])
 
     def _upcoming(self, p: dict) -> dict:
         return {"kind": "launch", "key": p["id"],
-                "title": f"{p['rocket']} from {p['place']}", "sub": self._sub(p),
+                "title": t("{rocket} from {place}", rocket=p["rocket"], place=p["place"]), "sub": self._sub(p),
                 "at_epoch": int(p["net"]), "end_epoch": int(p["net"]) + 900,
                 "icon": "rocket", "image": p["image"], "strip": True,
                 "details": self._details(p)}
 
     def _tile(self, p: dict, now: float) -> dict:
         if now < p["net"]:
-            phase = f"Liftoff in {max(1, int(round((p['net'] - now) / 60)))} min"
+            phase = t("Liftoff in {min} min", min=max(1, int(round((p["net"] - now) / 60))))
             timer_mode = "eta"
         else:
-            phase = f"Lifting off now: look {p['dir']}"
+            phase = t("Lifting off now: look {dir}", dir=p["dir"])
             timer_mode = "age"
+        km = f"{p['km']:.0f}"
+        detail = t("{km} km {dir}, night launch", km=km, dir=p["dir"]) if p["night"] else t("{km} km {dir}, daylight launch", km=km, dir=p["dir"])
         return {"kind": "launch", "key": p["id"], "priority": 1, "hold_s": 60,
-                "title": f"{p['rocket']} from {p['place']}", "subtitle": p["mission"] or p["provider"],
-                "detail": f"{p['km']:.0f} km {p['dir']}, {'night' if p['night'] else 'daylight'} launch",
+                "title": t("{rocket} from {place}", rocket=p["rocket"], place=p["place"]), "subtitle": p["mission"] or p["provider"],
+                "detail": detail,
                 "detail2": p["status"], "route": "", "phase": phase, "tone": "departure",
                 "stats": f"{p['provider']}  {p['pad']}".strip(), "dst": p["km"] * NM_PER_KM,
                 "photo": p["image"], "photo_credit": "Launch Library 2" if p["image"] else None, "photo_link": p["url"] or None,
@@ -271,7 +276,7 @@ class LaunchSource:
             "probability": 80, "image": None, "url": "https://ll.thespacedevs.com/",
             "rocket": {"configuration": {"name": "Antares", "full_name": "Antares 330"}},
             "launch_service_provider": {"name": "Northrop Grumman"},
-            "mission": {"name": "Cygnus NG-99 (simulated)", "type": "Resupply"},
+            "mission": {"name": t("{name} (simulated)", name="Cygnus NG-99"), "type": "Resupply"},
             "pad": {"name": "Pad 0A", "latitude": "37.8337", "longitude": "-75.4881",
                     "location": {"name": "Wallops Flight Facility, Virginia, USA"}},
         }

@@ -14,11 +14,11 @@ Cox Airport", "Go-around at RDU", "Helicopter, level SW").
 **Which runway.** RDU's parallels (5L/23R and 5R/23L) are 1,081 m apart at
 the thresholds and ADS-B positions are good to about 10 m, so the exact
 runway comes from geometry: the aircraft's cross-track distance to each
-runway's extended centreline (runway ends from the OurAirports runways table,
-in config). Within 400 m of one centreline and within 15 degrees of its
+runway's extended centerline (runway ends from the OurAirports runways table,
+in config). Within 400 m of one centerline and within 15 degrees of its
 heading counts as established; the tile then says "on 5L" or "off 23R" and
 the event latches that runway, because departures turn away from the
-centreline within a mile or two. Until established, the tile shows the
+centerline within a mile or two. Until established, the tile shows the
 configured pair ("5L/5R"). Verified 2026-12-17 on synthetic finals for both
 parallels and both departure directions.
 
@@ -124,7 +124,7 @@ ADS-B dongle in a USB port. That does not have to be the display:
 - **The tablet itself**: an Android tablet can run the server under Termux
   (Python plus `pip install -r requirements.txt`) and show its own
   `localhost:8080/kiosk`, but Android kills background processes under
-  battery optimisation and it cannot host the dongle. Fine for an
+  battery optimization and it cannot host the dongle. Fine for an
   experiment, not for the shelf. An iPad cannot run it at all.
 - **A native Android app** is not needed: it would be a second implementation
   of the same logic for no gain while the Python server exists.
@@ -150,7 +150,7 @@ The public API stays as the fallback and as the development path.
 Everything site-specific is in `config.yaml`: coordinates, airport, zone
 radius and ceiling, the rail lines to watch. `scripts/setup_location.py`
 geocodes an address with OpenStreetMap and lists the rail lines within a few
-kilometres so a new user can pick theirs. Runway and approach-corridor
+kilometers so a new user can pick theirs. Runway and approach-corridor
 geometry is a later refinement; a radius plus altitude ceiling works for a
 house under a final approach path.
 
@@ -158,7 +158,7 @@ house under a final approach path.
 
 The board must not assume which dongles are plugged in or what they listen to.
 A builder may have one dongle, three, or none (public ADS-B feeds only), and
-the mix changes with the location: trains at home, ships at a harbour. So the
+the mix changes with the location: trains at home, ships at a harbor. So the
 radios become a configured list, driven from the settings page.
 
 **Config.** A `receivers:` list in `config.yaml`, one entry per dongle:
@@ -182,7 +182,7 @@ process to run, the source that consumes its output, and the antenna it needs.
 | `ais` | 161.975 / 162.025 MHz | AIS-catcher | ships | VHF for 162 MHz, dipole legs about 46 cm |
 | `atcs` | 896 / 935 MHz | none usable on Linux yet | rail signal status (placeholder) | UHF |
 
-One dongle takes one preset at a time: it tunes one centre frequency and sees
+One dongle takes one preset at a time: it tunes one center frequency and sees
 about 2.4 MHz around it, so the two AIS channels fit together but the EOT and
 HOT pair (5 MHz apart) do not.
 
@@ -193,7 +193,7 @@ last minute, last decode time). Adding a dongle is plug it in, pick what it
 listens to, save. The page also says which antenna the chosen preset wants,
 since each dongle needs its own.
 
-**Behaviour.** The board starts one decoder process per receiver and stops it
+**Behavior.** The board starts one decoder process per receiver and stops it
 when the entry is removed or the preset changes (hot reload, like every other
 setting). A kind with no receiver falls back to a network source when one
 exists (aircraft: the public ADS-B feeds; trains: the Amtrak tracker; ships:
@@ -203,7 +203,7 @@ on screen. Public feeds and the AeroAPI route lookup stay as they are.
 **Built 2026-12-21.** `board/receivers/` holds the pieces: `devices.py`
 enumerates dongles through librtlsdr by USB serial (an antenna is passive and
 invisible to software; the preset declares it and decoding verifies it),
-`presets.py` is the catalogue above plus the candidates (UAT 978 MHz, APRS,
+`presets.py` is the catalog above plus the candidates (UAT 978 MHz, APRS,
 radiosondes, 433 MHz sensors, ACARS, VDL2, HOT, NOAA SAME bursts; voice and
 pagers excluded on purpose), and `manager.py` runs one decoder process per
 entry from the board loop with the states absent, duplicate,
@@ -311,12 +311,12 @@ With a USB hub a third dongle is possible. What each band would give:
 
 | Band | What it is | Digital? | Verdict |
 |---|---|---|---|
-| 161.975 / 162.025 MHz (AIS) | The marine equivalent of ADS-B: ships broadcast position, name, destination. Decoded free with AIS-catcher. | yes | **Built as the `ais` preset (2026-12-21).** Cary is about 120 miles from salt water, but the U.S. Coast Guard Auxiliary works Jordan Lake, 5 miles west, and its facility boats and some recreational craft carry Class B AIS. At 162 MHz that is line of sight, so a VHF antenna at a west window may hear the lake; harbours when the board travels are the sure case. The `ships` source takes the decoded list and gives each boat within 8 nm a tile. |
+| 161.975 / 162.025 MHz (AIS) | The marine equivalent of ADS-B: ships broadcast position, name, destination. Decoded free with AIS-catcher. | yes | **Built as the `ais` preset (2026-12-21).** Cary is about 120 miles from salt water, but the U.S. Coast Guard Auxiliary works Jordan Lake, 5 miles west, and its facility boats and some recreational craft carry Class B AIS. At 162 MHz that is line of sight, so a VHF antenna at a west window may hear the lake; harbors when the board travels are the sure case. The `ships` source takes the decoded list and gives each boat within 8 nm a tile. |
 | 156.8 MHz (marine channel 16) | Coast Guard and distress voice. | no | Voice, and out of range. Never. |
-| ADS-B (already have) | Coast Guard MH-60, MH-65 and C-130 aircraft from Air Station Elizabeth City fly inland and appear on ADS-B with the military flag and the operator name. | yes | **Done:** military aircraft with no operator in the databases are labelled "Military aircraft"; Coast Guard aircraft carry their operator name. |
+| ADS-B (already have) | Coast Guard MH-60, MH-65 and C-130 aircraft from Air Station Elizabeth City fly inland and appear on ADS-B with the military flag and the operator name. | yes | **Done:** military aircraft with no operator in the databases are labeled "Military aircraft"; Coast Guard aircraft carry their operator name. |
 | 160.905 / 160.515 MHz (NS road channels), 160.215 to 161.565 MHz (AAR band) | Railroad voice: crews and dispatchers. | no | Voice. Never, by the rule above. |
 | 457.9375 / 452.9375 MHz (EOT, HOT, DPU) | End-of-train and distributed-power telemetry. | yes | The second dongle's job (above). |
-| 896 and 935 MHz (ATCS) | Signal and switch status reports on signalled lines, decoded with ATCS Monitor. | yes | Possible third dongle later. Useful on the NS H Line (signalled) for "a train is lined through Morrisville" minutes ahead; the CSX spur is likely dark territory with nothing to hear. |
+| 896 and 935 MHz (ATCS) | Signal and switch status reports on signaled lines, decoded with ATCS Monitor. | yes | Possible third dongle later. Useful on the NS H Line (signaled) for "a train is lined through Morrisville" minutes ahead; the CSX spur is likely dark territory with nothing to hear. |
 | 220 MHz (PTC) | Positive train control data. | yes, but encrypted | Nothing to decode. |
 
 Earlier options, for the record:
@@ -334,7 +334,7 @@ Earlier options, for the record:
    the horn is only audible at the house on cold days. Not a viable detector.
 3. **Camera at the tracks** with a small object detector and OCR to read the
    locomotive number. Only possible with a line of sight to the track, which
-   at a kilometre means a friendly neighbour or a trackside mount. Deferred.
+   at a kilometer means a friendly neighbor or a trackside mount. Deferred.
 4. **Scanner audio** of the CSX road channel transcribed with Whisper to catch
    the train symbol spoken by the crew. Fun, unreliable, deferred.
 5. **ATCS Monitor** (dispatcher signal data). The spur appears to be dark
@@ -381,7 +381,7 @@ pointed at it. In rising order of effort:
 
 Alternatives considered and rejected:
 
-- 64x32 P4 panels: wider and cheaper per metre, but 32 rows is too few for a
+- 64x32 P4 panels: wider and cheaper per meter, but 32 rows is too few for a
   photo and three text lines. Fine if the board should be text only.
 - Flip-dot or split-flap: beautiful, expensive, and cannot show a photo.
 - Off-the-shelf "programmable Wi-Fi LED signs": closed phone apps, text only.
@@ -402,7 +402,7 @@ FlightAware route lookups, stays inside its free allowance and can be blanked.
 | 1 | Raspberry Pi 4 Model B, 4 GB | $55 to $65 | "Raspberry Pi 4 Model B 4GB". Four USB ports take three dongles without a hub; the USB hub keeps them apart and off the Pi's own noise. |
 | 1 | Official Pi 4 USB-C power supply, 5 V 3 A | $10 | "Raspberry Pi 4 USB-C power supply 15W". |
 | 1 | microSD card, 32 GB, A2 | $10 | "SanDisk 32GB A2 microSD". |
-| 1 | Flirc or Argon NEO aluminium Pi 4 case | $15 to $20 | Passive cooling, no fan noise; or print one. |
+| 1 | Flirc or Argon NEO aluminum Pi 4 case | $15 to $20 | Passive cooling, no fan noise; or print one. |
 | 1 | Display, one of: Elecrow 8.8-inch 1920x480 bar (HDMI, 4:1 ticket-board shape, about $65); official Raspberry Pi Touch Display 2, 7-inch 1280x720 (about $60, plugs into the Pi's display connector, no HDMI cable); Waveshare 10.1-inch 1280x800 HDMI (about $90, easiest to read across a room) | $60 to $90 | The layout adapts to all three. |
 | 1 | FlightAware Pro Stick Plus | $40 to $46 | "FlightAware Pro Stick Plus" (sold by FlightAware). Aircraft receiver. |
 | 1 | 1090 MHz ADS-B antenna, SMA male, magnetic base | $15 to $25 | "1090MHz ADS-B antenna SMA magnetic". Windowsill is enough. |
@@ -432,7 +432,7 @@ one to type. Prices are approximate (December 2026) and move around.
 | 1 | Mean Well LRS-150-5 (5 V 30 A) or LRS-100-5 (5 V 18 A) | $30 / $22 | "Mean Well LRS-150-5". Each 64x64 panel can draw about 4 A at full white, so 16 A peak for four; the 150 gives headroom for six. Needs an AC cord with bare ends: "NEMA 5-15P to bare wire pigtail". |
 | 1 | FlightAware Pro Stick Plus | $40 to $46 | "FlightAware Pro Stick Plus" (sold by FlightAware). Built-in 1090 MHz filter and amplifier, SMA female socket. |
 | 1 | 1090 MHz ADS-B antenna with SMA male plug, magnetic base | $15 to $25 | "1090MHz ADS-B antenna SMA magnetic". Plugs straight into the Pro Stick; on a windowsill is enough for aircraft at 2,000 ft. FlightAware's 26-inch antenna ($45) is better but has an N connector and needs an N-to-SMA cable. |
-| 1 | Enclosure: 3D-printed frame plus a dark grey acrylic front | $15 to $30 for the acrylic | "smoked acrylic sheet 2mm". Dark acrylic in front hides the panels when the board is off. Print the frame as one 192 mm segment per panel (fits a 220 mm bed) that bolt together, with end caps that house the Pi and the power supply. Each Waveshare panel has four M3 magnet holes on the back for mounting. |
+| 1 | Enclosure: 3D-printed frame plus a dark gray acrylic front | $15 to $30 for the acrylic | "smoked acrylic sheet 2mm". Dark acrylic in front hides the panels when the board is off. Print the frame as one 192 mm segment per panel (fits a 220 mm bed) that bolt together, with end caps that house the Pi and the power supply. Each Waveshare panel has four M3 magnet holes on the back for mounting. |
 
 Phase 1 total: roughly **$380 to $450** with four panels.
 
@@ -484,8 +484,8 @@ Phase 2 total: roughly **$60 to $85**.
 ### iNaturalist (`board/sources/inaturalist.py`)
 
 - Feed: [iNaturalist API v1](https://api.inaturalist.org/v1/docs/) `GET /observations` around the location, with photos, for the iconic taxa in `sources.inaturalist.taxa` (everything but birds by default; eBird has those). Free, no key.
-- Terms: the [API recommended practices](https://www.inaturalist.org/pages/api+recommended+practices) ask for a User-Agent naming the application, at most about one request a second and 10,000 a day, and no bulk harvesting; the board sends one request every `poll_s` (15 min by default, about 100 a day). Photos are the observers' own, credited by login and licence; the card links to the observation page.
-- Shown: one card per observation in the Nature panel (the Birds panel, by day; sightings are not shown by night), merged with the eBird reports by observation time: common name, scientific name, "Seen today 10:40am, 1.3 mi N", the place at neighbourhood grain, the observer's photo, and a tap sheet with the observer, quality grade and licence. Observations with obscured or missing coordinates are skipped.
+- Terms: the [API recommended practices](https://www.inaturalist.org/pages/api+recommended+practices) ask for a User-Agent naming the application, at most about one request a second and 10,000 a day, and no bulk harvesting; the board sends one request every `poll_s` (15 min by default, about 100 a day). Photos are the observers' own, credited by login and license; the card links to the observation page.
+- Shown: one card per observation in the Nature panel (the Birds panel, by day; sightings are not shown by night), merged with the eBird reports by observation time: common name, scientific name, "Seen today 10:40am, 1.3 mi N", the place at neighborhood grain, the observer's photo, and a tap sheet with the observer, quality grade and license. Observations with obscured or missing coordinates are skipped.
 
 ### Earthquakes, USGS (`board/sources/quakes.py`)
 
@@ -511,7 +511,7 @@ Phase 2 total: roughly **$60 to $85**.
 
 ### Starlink trains, Celestrak (`board/sources/starlink.py`)
 
-- Feed: Celestrak GP elements for the [last 30 days' launches](https://celestrak.org/NORAD/elements/gp.php?GROUP=last-30-days&FORMAT=json) in JSON (about 60 KB), plus one [SATCAT](https://celestrak.org/satcat/records.php?INTDES=2026-256&FORMAT=JSON) lookup per batch for the launch date, cached for good. Free, no key. JSON rather than TLE because objects catalogued since 2026 have six-digit catalogue numbers and Celestrak returns "No GP data found" for them in TLE format; this is also why the `starlink` group and the supplemental `sup-gp.php?FILE=starlink` set (checked 2026-12-20) stop at launch 2026-159 of July and cannot show a fresh batch. The JSON elements are formatted into TLE lines for PyEphem with the catalogue number folded to five digits.
+- Feed: Celestrak GP elements for the [last 30 days' launches](https://celestrak.org/NORAD/elements/gp.php?GROUP=last-30-days&FORMAT=json) in JSON (about 60 KB), plus one [SATCAT](https://celestrak.org/satcat/records.php?INTDES=2026-256&FORMAT=JSON) lookup per batch for the launch date, cached for good. Free, no key. JSON rather than TLE because objects cataloged since 2026 have six-digit catalog numbers and Celestrak returns "No GP data found" for them in TLE format; this is also why the `starlink` group and the supplemental `sup-gp.php?FILE=starlink` set (checked 2026-12-20) stop at launch 2026-159 of July and cannot show a fresh batch. The JSON elements are formatted into TLE lines for PyEphem with the catalog number folded to five digits.
 - Terms and limits: Celestrak asks that element sets not be fetched more often than every 2 h; the board fetches at most every 6 h, keeps the file under `enrich.cache_dir` and uses it however old when a fetch fails. Passes are recomputed every 30 min.
 - Shown: the newest batch (highest launch number among STARLINK objects) launched within `max_age_days` (10; the group covers 30 at most). Each of its satellites gets the same visibility test as the other satellites (above 10°, peak at least 15°, sunlit while the Sun is 6° down), and passes of the batch that start within 20 min of each other are one train: "Starlink train (24 satellites)", "SW to NE, up to 48°, a string of lights", in Next up and the bottom strip from the first satellite's rise to the last one's set, with a tap sheet giving launch date, count, altitude, rise, peak and set with directions, and a brightness note. On 2026-12-20 the newest batch was 2026-256 (26 satellites, launched 2026-11-13, at 348 km), 37 days old: outside the window, so nothing was listed; the pass machinery was checked against it directly. `POST /simulate/starlink` injects a train 6 min from now.
 
@@ -529,10 +529,10 @@ Phase 2 total: roughly **$60 to $85**.
 
 - What it is: amateur radio position packets (APRS, AX.25 at 1200 baud) on the North American channel 144.390 MHz: cars and trucks of licensed hams, home weather stations, high-altitude balloons, SOTA hikers, and digipeaters. Digital data only, which keeps to the project's radio rule; no voice is ever decoded.
 - What the board would show: "Ham station K4ABC, 1.2 mi NW, heading S at 35 mph" as a tile while a mobile station is within the radius, a weather station's wind and rain nearby, and a balloon ("student balloon at 24,000 m, 40 mi W, climbing") in Next up as it drifts over. The tap sheet would carry the callsign, comment, symbol, course, speed, altitude and the path it was heard through.
-- What it needs: an RTL-SDR dongle of its own tuned to 144.39 MHz (the ADS-B dongle is busy at 1090 MHz), a 2 m antenna, and [direwolf](https://github.com/wb2osz/direwolf) decoding to a KISS or AGW socket the board reads; aprs.fi's API is the same data over the internet (needs a key, requires attribution, and the terms forbid automated polling faster than every few minutes), useful to check the decoder. Reception only, no licence needed.
+- What it needs: an RTL-SDR dongle of its own tuned to 144.39 MHz (the ADS-B dongle is busy at 1090 MHz), a 2 m antenna, and [direwolf](https://github.com/wb2osz/direwolf) decoding to a KISS or AGW socket the board reads; aprs.fi's API is the same data over the internet (needs a key, requires attribution, and the terms forbid automated polling faster than every few minutes), useful to check the decoder. Reception only, no license needed.
 
 ### Drone Remote ID (later, hardware)
 
-- What it is: since 2024 the FAA's Part 89 requires most drones to broadcast Remote ID: the drone's serial or session id, its position, altitude, speed and the operator's position, over Wi-Fi Beacon or Wi-Fi NAN and Bluetooth 4 and 5 advertisements (the ASTM F3411 format). Digital, open, and sent in the clear for anyone within a few hundred metres.
+- What it is: since 2024 the FAA's Part 89 requires most drones to broadcast Remote ID: the drone's serial or session id, its position, altitude, speed and the operator's position, over Wi-Fi Beacon or Wi-Fi NAN and Bluetooth 4 and 5 advertisements (the ASTM F3411 format). Digital, open, and sent in the clear for anyone within a few hundred meters.
 - What the board would show: "A drone 300 m north, 40 m up, flying W at 12 m/s", the operator's distance and bearing, the aircraft's make where the serial prefix gives it away, and the time it has been up; a tile while it is within the radius, with a tap sheet of every field broadcast.
-- What it needs: the Pi's own Wi-Fi and Bluetooth radios in monitor mode (so a second Wi-Fi adapter if the Pi is on Wi-Fi), an [OpenDroneID](https://github.com/opendroneid) receiver such as the opendroneid-core-c based sniffers or the Python `dronesniffer` tools, and a line-of-sight window: Bluetooth 4 reaches about 100 m, Wi-Fi Beacon and Bluetooth 5 long range several hundred. No licence; receive only.
+- What it needs: the Pi's own Wi-Fi and Bluetooth radios in monitor mode (so a second Wi-Fi adapter if the Pi is on Wi-Fi), an [OpenDroneID](https://github.com/opendroneid) receiver such as the opendroneid-core-c based sniffers or the Python `dronesniffer` tools, and a line-of-sight window: Bluetooth 4 reaches about 100 m, Wi-Fi Beacon and Bluetooth 5 long range several hundred. No license; receive only.

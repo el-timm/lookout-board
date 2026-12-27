@@ -18,6 +18,8 @@ from pathlib import Path
 
 import requests
 
+from board.i18n import t
+
 UA = "LookoutBoard-setup/0.1 (personal home display)"
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
 OVERPASS_MIRRORS = [
@@ -81,7 +83,7 @@ def geocode(address: str) -> tuple[float, float, str]:
 
 
 def reverse_label(lat: float, lon: float) -> str:
-    """A place name for coarse coordinates (neighbourhood or town level), or the coordinates themselves."""
+    """A place name for coarse coordinates (neighborhood or town level), or the coordinates themselves."""
     try:
         r = requests.get(NOMINATIM.replace("/search", "/reverse"),
                          params={"format": "json", "lat": lat, "lon": lon, "zoom": 14},
@@ -131,7 +133,7 @@ def place_label(lat: float, lon: float) -> str:
 
 
 def place_name(lat: float, lon: float) -> str:
-    """A neighbourhood-level name for a point (a subdivision or district, a
+    """A neighborhood-level name for a point (a subdivision or district, a
     village or town as a last resort), remembered on disk per 100 m cell."""
     import json
     key = f"{round(lat, 3)},{round(lon, 3)}"
@@ -233,7 +235,7 @@ def discover(address: str, airport_nm: float = 15, heliport_nm: float = 6, rail_
     notes = []
     tz = timezone_for(lat, lon)
     if not tz:
-        notes.append("time zone lookup failed; kept the previous one")
+        notes.append(t("time zone lookup failed; kept the previous one"))
     aps = airports(lat, lon, airport_nm, heliport_nm)
     rws = runways({a["icao"] for a in aps})
     airport_cfg = [{"icao": a["icao"], "label": a["label"], "name": a["name"], "kind": a["kind"],
@@ -243,7 +245,7 @@ def discover(address: str, airport_nm: float = 15, heliport_nm: float = 6, rail_
         rail_cfg = [{"name": l["name"], "operator": l["operator"], "nearest_m": int(l["nearest_m"])}
                     for l in lines if l["name"] != "(unnamed)"]
     except SystemExit:
-        rail_cfg, notes = None, notes + ["rail lookup (Overpass) failed; kept the previous rail lines"]
+        rail_cfg, notes = None, notes + [t("rail lookup (Overpass) failed; kept the previous rail lines")]
     return {"label": name.split(",")[0], "display_name": name, "lat": round(lat, 5), "lon": round(lon, 5),
             "timezone": tz, "airports": airport_cfg, "rail_lines": rail_cfg, "notes": notes}
 

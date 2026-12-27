@@ -12,7 +12,7 @@
 location:
   label: "Home"
   # Decimal degrees. setup_location.py fills these from an address. The
-  # example is the centre of Cary, NC to two decimals (about 1 km), not a
+  # example is the center of Cary, NC to two decimals (about 1 km), not a
   # real house; your own can be as exact as you like, the file stays private.
   lat: 35.79
   lon: -78.78
@@ -30,11 +30,11 @@ airports:
     kind: large_airport
     lat: 35.8787
     lon: -78.7873
-    # Fallback wording when the aircraft is not established on a centreline.
+    # Fallback wording when the aircraft is not established on a centerline.
     arrival_runways: "5L/5R"
     departure_runways: "23L/23R"
     # Runway ends (OurAirports). With these the tile says "on 5L" or "off 23R"
-    # from the aircraft's cross-track distance to each extended centreline.
+    # from the aircraft's cross-track distance to each extended centerline.
     runways:
       - {le: "05L", he: "23R", le_lat: 35.8745, le_lon: -78.8020, he_lat: 35.8938, he_lon: -78.7780}
       - {le: "05R", he: "23L", le_lat: 35.8646, le_lon: -78.7973, he_lat: 35.8792, he_lon: -78.7794}
@@ -254,13 +254,15 @@ display:
   # The third panel of the top strip (after the clock and the weather):
   # birds_day_sky_night, sky (all day), or birds (all day; needs an eBird key).
   panel3: birds_day_sky_night
-  # The Nature panel's mix: reports of the favourite kind (birds, plants,
+  # The Nature panel's mix: reports of the favorite kind (birds, plants,
   # insects, mammals, reptiles_amphibians, fungi, or none) are always shown,
   # newest first; the other kinds share at most nature_others_max of the six
-  # cards (6: no cap, 0: only the favourite). The panel runs short rather
+  # cards (6: no cap, 0: only the favorite). The panel runs short rather
   # than filling with kinds over the cap.
-  nature_favourite: birds
+  nature_favorite: birds
   nature_others_max: 6
+  # The words the board shows: a pack in board/lang (en-US, en-GB; docs/languages.md).
+  language: en-US
   # What the screen shows besides passes: satellites (a tile around a visible
   # pass), last_event (the most recent pass, for ten minutes), forecast (by
   # day, the week ahead), sky (by night, the constellations overhead).
@@ -343,6 +345,10 @@ sources:
   # from the chosen provider (developer.tomtom.com, platform.here.com, or a
   # DriveNC account's developer page). poll_s defaults per provider: 10 min
   # for TomTom and HERE (metered free tiers), 2 min for DriveNC.
+  # provider: auto picks a regional road feed where one covers the location
+  # (NCDOT DriveNC in North Carolina) and TomTom elsewhere; or name one:
+  # tomtom, here, drivenc (board/traffic_providers; docs/traffic-providers.md
+  # says how to add a state or national feed). One key serves the chosen one.
   traffic:
     enabled: false
     provider: auto

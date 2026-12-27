@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/el-timm/lookout-board/actions/workflows/check.yml"><img src="https://github.com/el-timm/lookout-board/actions/workflows/check.yml/badge.svg" alt="check"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue.svg" alt="MIT licence"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/python-3.12%2B-blue.svg" alt="Python 3.12 or later">
 </p>
 
@@ -48,7 +48,7 @@ pipe pressure and motion on 457.9375 MHz, and a UHF antenna picks that up as
 the train goes by.
 
 **On the water.** Ships and boats carrying AIS, from a VHF antenna: name,
-class, speed, course and destination, for a harbour, a river or a lake with
+class, speed, course and destination, for a harbor, a river or a lake with
 patrol boats within sight.
 
 **In the sky.** The planets up right now with their NASA images, direction
@@ -64,9 +64,11 @@ night of December 24, Santa.
 air quality, a 24-hour temperature curve, rain or snow in the next two hours,
 National Weather Service warnings in red, and a week ahead from the model you
 choose. Birds reported nearby on eBird and everything else on iNaturalist,
-with pictures, in a Nature panel that never takes a tile, with a favourite
+with pictures, in a Nature panel that never takes a tile, with a favorite
 kind and a cap on the rest. Earthquakes you
-might have felt. Traffic incidents from TomTom, HERE or NCDOT.
+might have felt. Traffic incidents from TomTom or HERE anywhere, or a regional
+road feed where one covers the board (NCDOT DriveNC in North Carolina; adding
+one is a single file, docs/traffic-providers.md).
 
 **Everything is tappable.** A tile, a Next up row, a planet, a bird. A sheet
 opens with the photo and every fact the board holds: for an aircraft, a plan
@@ -83,7 +85,7 @@ minute, so a walk-away never leaves the board stuck.
 The settings pages are made for the person who owns the screen, not the
 person who wrote the code. The home page says what the board is doing now and
 shows a QR code for the tablet. Each thing on the board has a page: Screen,
-Aircraft, Trains, Ships, Radios, Weather, Space, Nature. Every control saves
+Aircraft, Trains, Ships, Traffic, Radios, Weather, Space, Nature. Every control saves
 itself as it changes and says its value in words ("within 3 nm, below 10,000
 ft, heads-up 5 min"), and the running board applies it within seconds. The
 config file keeps its comments, and editing it by hand works the same way.
@@ -116,7 +118,7 @@ unplugged, or a decoder that dies, falls back to the network source on its own
 and recovers when it is back. While the 1090 receiver is listening, the public
 feed is asked only every 30 seconds, to add aircraft beyond the antenna's
 reach; the lookups that no radio can provide (the route, the airline, the
-photo) run as before. A catalogue on the same page lists what else a dongle
+photo) run as before. A catalog on the same page lists what else a dongle
 could listen to. Everything is digital data; nothing is voice.
 
 ## Quick start
@@ -190,7 +192,7 @@ about a kilobyte a second to keep current. The screen page is written to the
 board/
   sources/        one module per feed: adsb, rail, ships, birds, inaturalist, quakes,
                   launches, sondes, starlink, traffic (docs/more-sources.md for the contract)
-  receivers/      RTL-SDR dongles: enumeration, the band catalogue, one decoder process each
+  receivers/      RTL-SDR dongles: enumeration, the band catalog, one decoder process each
   tracker.py      zone entry and exit, dwell, cooldown, several events at once
   enrich.py       route, airline, type and photo lookups, cached
   phase.py        arriving, departing or going around, and which runway
@@ -210,10 +212,10 @@ while in use, so regular visitors stay cached and third-party sites are not
 hit on every pass. Every outside call is a free public service, named with
 its terms in [docs/third-party.md](docs/third-party.md).
 
-## Licence and third-party material
+## License and third-party material
 
 MIT, see [LICENSE](LICENSE). The pixel fonts, the constellation lines, the
 planet and satellite pictures and the Santa map come from other people; their
-sources and licences are in [docs/third-party.md](docs/third-party.md),
+sources and licenses are in [docs/third-party.md](docs/third-party.md),
 together with the external tools the board runs (readsb, traintap,
 AIS-catcher) and the data services it asks.

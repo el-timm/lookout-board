@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass, field
 
 from board.config import Config
+from board.i18n import t
 
 
 @dataclass
@@ -208,11 +209,11 @@ class Tracker:
         diff = lambda x, y: abs((x - y + 180) % 360 - 180)
         if diff(heading, arr_h) <= 30:
             return {"airport": ap.label, "landing": ap.arrival_runways, "overhead": "arrivals",
-                    "text": f"{ap.label} landing on the {ap.arrival_runways.split('/')[0].rstrip('LRC')}s: arrivals come overhead"}
+                    "text": t("{airport} landing on the {runway}s: arrivals come overhead", airport=ap.label, runway=ap.arrival_runways.split('/')[0].rstrip('LRC'))}
         if diff(heading, dep_h) <= 30:
             # Landing on the pair the location sees departures from: it is departures that come over.
             return {"airport": ap.label, "landing": ap.departure_runways, "overhead": "departures",
-                    "text": f"{ap.label} landing on the {ap.departure_runways.split('/')[0].rstrip('LRC')}s: departures come overhead"}
+                    "text": t("{airport} landing on the {runway}s: departures come overhead", airport=ap.label, runway=ap.departure_runways.split('/')[0].rstrip('LRC'))}
         return None
 
     def _heads_up_eta(self, a: dict) -> int | None:

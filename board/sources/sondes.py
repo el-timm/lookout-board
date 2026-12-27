@@ -3,7 +3,7 @@
 Weather services release a balloon from each of their upper-air sites twice
 a day, about an hour before the 00:00 and 12:00 UTC soundings (some sites
 more often), and the winds aloft usually carry it over the next hundred
-kilometres or so an hour later at 15 to 30 km up: a white dot in binoculars,
+kilometers or so an hour later at 15 to 30 km up: a white dot in binoculars,
 and the sonde box drifts down under a parachute somewhere downwind. Amateur
 receivers report each sonde's position to SondeHub (https://sondehub.org/),
 free, no key, and this source asks it every two minutes (`poll_s`) for
@@ -32,6 +32,7 @@ import requests
 
 from board.config import Config
 from board.geo import NM_PER_KM, bearing_deg, compass, haversine_nm
+from board.i18n import t
 from board.sun import local_tz
 
 log = logging.getLogger(__name__)
@@ -88,8 +89,8 @@ def _sounding_hours_utc(site: dict) -> list[int]:
     """The nominal sounding hours in a site record's `times` ("0:00:00",
     "0:12:00": the hour is the middle field), sorted, 00 and 12 when unknown."""
     hours = set()
-    for t in site.get("times") or []:
-        parts = str(t).split(":")
+    for entry in site.get("times") or []:
+        parts = str(entry).split(":")
         try:
             h = int(parts[1]) if len(parts) == 3 else int(parts[0])
         except (ValueError, IndexError):
@@ -128,11 +129,10 @@ def nearest_launch_site_sentence(cfg: Config) -> str:
     away that is, worked out from the configured location."""
     site = nearest_launch_site(cfg)
     if site is None:
-        return ("Weather services release a balloon twice a day from each of their sites, and the nearest one "
-                "usually drifts this way on the winds aloft.")
+        return t("Weather services release a balloon twice a day from each of their sites, and the nearest one usually drifts this way on the winds aloft.")
     km = site["_km"]
-    return (f"The nearest launch site is {_short_site_name(site)}, about {km:.0f} km ({km / KM_PER_MI:.0f} mi) "
-            f"to the {compass(site['_bearing'])}; its balloon usually drifts this way on the winds aloft.")
+    return t("The nearest launch site is {site}, about {km} km ({mi} mi) to the {dir}; its balloon usually drifts this way on the winds aloft.",
+             site=_short_site_name(site), km=f"{km:.0f}", mi=f"{km / KM_PER_MI:.0f}", dir=compass(site["_bearing"]))
 
 
 class SondeSource:
@@ -258,15 +258,15 @@ class SondeSource:
     def _name_launch_site(self, det: dict) -> None:
         """Ask the nearest official stations whether this sonde is theirs, and
         write the answer into the detection's words."""
-        site = "unknown"
+        site = t("unknown")
         for s in self._stations_near(det["_lat"], det["_lon"]):
             station = str(s.get("station"))
             if det["key"] not in self._station_serials(station):
                 continue
             site = _short_site_name(s)
             break
-        det["detail"] = f"launched from {site}"
-        det["details"] = [[k, site if k == "Launch site" else v] for k, v in det["details"]]
+        det["detail"] = t("launched from {site}", site=site)
+        det["details"] = [[k, site if k == t("Launch site") else v] for k, v in det["details"]]
 
     # One sonde ------------------------------------------------------------------------
 
@@ -293,36 +293,55 @@ class SondeSource:
         if heading is not None:
             to_home = bearing_deg(lat, lon, loc.lat, loc.lon)
             closing = abs((heading - to_home + 180) % 360 - 180) < 90
-        climb = ("climbing" if vel_v > 0.3 else "descending" if vel_v < -0.3 else "level") if vel_v is not None else "altitude steady"
         mi = km / 1.609
         near = km <= float(self.settings.get("near_km", 25))
-        site = "unknown"                       # _name_launch_site fills this for the sondes shown
+        site = t("unknown")                    # _name_launch_site fills this for the sondes shown
         manufacturer, subtype = sonde.get("manufacturer") or "", sonde.get("subtype") or sonde.get("type") or ""
         kind = f"{manufacturer} {subtype}".strip()
         freq = _float(sonde.get("frequency"))
         tz = local_tz(self.cfg)
-        details = [["Serial", serial],
-                   ["Altitude", f"{alt * FT_PER_M:,.0f} ft ({alt / 1000:.1f} km)"],
-                   ["Climb rate", f"{climb} at {abs(vel_v):.1f} m/s" if vel_v is not None else ""],
-                   ["Ground speed", f"{vel_h * 3.6:.0f} km/h ({vel_h * 2.237:.0f} mph)" if vel_h is not None else ""],
-                   ["Heading", f"{heading:.0f}° ({compass(heading)}){', toward here' if closing else ''}" if heading is not None else ""],
-                   ["Distance", f"{mi:.1f} mi ({km:.0f} km)"],
-                   ["Bearing", f"{brg:.0f}° ({direction})"],
-                   ["Launch site", site],
-                   ["Frequency", f"{freq:.3f} MHz" if freq else ""],
-                   ["Type", kind],
-                   ["Temperature", f"{sonde['temp']:.0f} °C" if isinstance(sonde.get("temp"), (int, float)) else ""],
-                   ["Last heard", datetime.fromtimestamp(heard, tz).strftime("%-I:%M:%S%p").lower() if heard else ""],
-                   ["Heard by", sonde.get("uploader_callsign") or ""],
-                   ["SondeHub", f"https://sondehub.org/{serial}"]]
-        if near and alt > OVERHEAD_M:
-            phase = f"Overhead-ish: look {direction}, high"
+        # Whole sentences per climb case: the subtitle and the Climb rate row.
+        mi_text, ft_text, rate = f"{mi:.0f}", f"{alt * FT_PER_M:,.0f}", f"{abs(vel_v):.1f}" if vel_v is not None else ""
+        if vel_v is None:
+            climb = ""
+            subtitle = t("{mi} mi {dir}, {ft} ft, altitude steady", mi=mi_text, dir=direction, ft=ft_text)
+        elif vel_v > 0.3:
+            climb = t("climbing at {rate} m/s", rate=rate)
+            subtitle = t("{mi} mi {dir}, {ft} ft, climbing at {rate} m/s", mi=mi_text, dir=direction, ft=ft_text, rate=rate)
+        elif vel_v < -0.3:
+            climb = t("descending at {rate} m/s", rate=rate)
+            subtitle = t("{mi} mi {dir}, {ft} ft, descending at {rate} m/s", mi=mi_text, dir=direction, ft=ft_text, rate=rate)
         else:
-            phase = f"Passing {mi:.0f} mi {direction}"
+            climb = t("level at {rate} m/s", rate=rate)
+            subtitle = t("{mi} mi {dir}, {ft} ft, level at {rate} m/s", mi=mi_text, dir=direction, ft=ft_text, rate=rate)
+        if heading is None:
+            heading_text = ""
+        elif closing:
+            heading_text = t("{heading}° ({dir}), toward here", heading=f"{heading:.0f}", dir=compass(heading))
+        else:
+            heading_text = f"{heading:.0f}° ({compass(heading)})"
+        details = [[t("Serial"), serial],
+                   [t("Altitude"), f"{alt * FT_PER_M:,.0f} ft ({alt / 1000:.1f} km)"],
+                   [t("Climb rate"), climb],
+                   [t("Ground speed"), f"{vel_h * 3.6:.0f} km/h ({vel_h * 2.237:.0f} mph)" if vel_h is not None else ""],
+                   [t("Heading"), heading_text],
+                   [t("Distance"), f"{mi:.1f} mi ({km:.0f} km)"],
+                   [t("Bearing"), f"{brg:.0f}° ({direction})"],
+                   [t("Launch site"), site],
+                   [t("Frequency"), f"{freq:.3f} MHz" if freq else ""],
+                   [t("Type"), kind],
+                   [t("Temperature"), f"{sonde['temp']:.0f} °C" if isinstance(sonde.get("temp"), (int, float)) else ""],
+                   [t("Last heard"), datetime.fromtimestamp(heard, tz).strftime("%-I:%M:%S%p").lower() if heard else ""],
+                   [t("Heard by"), sonde.get("uploader_callsign") or ""],
+                   [t("SondeHub"), f"https://sondehub.org/{serial}"]]
+        if near and alt > OVERHEAD_M:
+            phase = t("Overhead-ish: look {dir}, high", dir=direction)
+        else:
+            phase = t("Passing {mi} mi {dir}", mi=mi_text, dir=direction)
         return {"kind": "sonde", "key": serial, "priority": 1, "hold_s": 600,
-                "title": f"Weather balloon {serial}",
-                "subtitle": f"{mi:.0f} mi {direction}, {alt * FT_PER_M:,.0f} ft, {climb}" + (f" at {abs(vel_v):.1f} m/s" if vel_v is not None else ""),
-                "detail": f"launched from {site}", "detail2": kind,
+                "title": t("Weather balloon {serial}", serial=serial),
+                "subtitle": subtitle,
+                "detail": t("launched from {site}", site=site), "detail2": kind,
                 "route": "", "phase": phase, "tone": "info",
                 "stats": f"{alt * FT_PER_M:,.0f} ft  {vel_h * 2.237:.0f} mph  {mi:.1f} mi {direction}" if vel_h is not None else f"{alt * FT_PER_M:,.0f} ft  {mi:.1f} mi {direction}",
                 "dst": km * NM_PER_KM,
@@ -357,17 +376,22 @@ class SondeSource:
         station = str(site.get("station"))
         km, direction = site["_km"], compass(site["_bearing"])
         burst = site.get("burst_altitude")
-        usually = (f"climbs to about {burst / 1000:.0f} km in about 90 minutes" if isinstance(burst, (int, float)) and burst > 0
-                   else "climbs to 25 to 33 km in about 90 minutes")
+        if isinstance(burst, (int, float)) and burst > 0:
+            usually = t("climbs to about {km} km in about 90 minutes, drifting with the winds aloft, then the balloon bursts and the sonde parachutes down",
+                        km=f"{burst / 1000:.0f}")
+        else:
+            usually = t("climbs to 25 to 33 km in about 90 minutes, drifting with the winds aloft, then the balloon bursts and the sonde parachutes down")
+        station_name = f"{'NWS ' if country == 'United States' else ''}{name or short}"
         return [{"kind": "sonde", "key": f"sonde-launch-{station}-{nxt.strftime('%Y-%m-%d')}-{nxt.hour:02d}",
-                 "title": f"Weather balloon launch, {short.removeprefix('NWS ')}",
-                 "sub": "drifts this way on the winds aloft; on the board when it is near",
+                 "title": t("Weather balloon launch, {site}", site=short.removeprefix("NWS ")),
+                 "sub": t("drifts this way on the winds aloft; on the board when it is near"),
                  "at_epoch": at, "end_epoch": at + 600, "icon": "balloon", "image": PHOTO, "strip": False,
-                 "details": [["Station", f"{'NWS ' if country == 'United States' else ''}{name or short} (WMO {station})"],
-                             ["Release", f"{when} ({nxt.hour:02d}:00 UTC, for the {(nxt.hour + RELEASE_BEFORE_H) % 24:02d}Z sounding)"],
-                             ["Distance", f"about {km:.0f} km ({km / KM_PER_MI:.0f} mi) to the {direction}"],
-                             ["Usually", f"{usually}, drifting with the winds aloft, then the balloon bursts and the sonde parachutes down"],
-                             ["Track live", "https://sondehub.org/"]]}]
+                 "details": [[t("Station"), t("{name} (WMO {station})", name=station_name, station=station)],
+                             [t("Release"), t("{when} ({hour}:00 UTC, for the {sounding}Z sounding)", when=when, hour=f"{nxt.hour:02d}",
+                                              sounding=f"{(nxt.hour + RELEASE_BEFORE_H) % 24:02d}")],
+                             [t("Distance"), t("about {km} km ({mi} mi) to the {dir}", km=f"{km:.0f}", mi=f"{km / KM_PER_MI:.0f}", dir=direction)],
+                             [t("Usually"), usually],
+                             [t("Track live"), "https://sondehub.org/"]]}]
 
     # Simulation ----------------------------------------------------------------------------
 
@@ -378,13 +402,13 @@ class SondeSource:
         d_lon = 12 * math.sin(math.radians(315)) / (111.32 * math.cos(math.radians(loc.lat)))
         sonde = {"serial": f"SIM{int(time.time()) % 100000}", "lat": loc.lat + d_lat, "lon": loc.lon + d_lon, "alt": 18_000.0,
                  "vel_v": 5.1, "vel_h": 22.0, "heading": 135.0, "frequency": 404.5, "temp": -58.0,
-                 "manufacturer": "Graw", "type": "DFM", "subtype": "DFM17", "uploader_callsign": "simulated",
+                 "manufacturer": "Graw", "type": "DFM", "subtype": "DFM17", "uploader_callsign": t("simulated"),
                  "datetime": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
         det = self._detection(sonde)
         site = self._launch_site or nearest_launch_site(self.cfg)
-        name = f"{_short_site_name(site) if site else 'a weather service site'} (simulated)"
-        det["detail"] = f"launched from {name}"
-        det["details"] = [[k, name if k == "Launch site" else v] for k, v in det["details"]]
+        name = t("{name} (simulated)", name=_short_site_name(site) if site else t("a weather service site"))
+        det["detail"] = t("launched from {site}", site=name)
+        det["details"] = [[k, name if k == t("Launch site") else v] for k, v in det["details"]]
         return _public(det)
 
 

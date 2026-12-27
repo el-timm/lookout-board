@@ -1,4 +1,4 @@
-"""The catalogue of what a dongle can listen to.
+"""The catalog of what a dongle can listen to.
 
 A preset is everything the board needs to know about one band: the
 frequency, what the signal carries, the antenna it wants, the decoder
@@ -12,7 +12,7 @@ Everything here is digital data. Nothing is voice (decided 2026-12-18):
 railroad, airband, marine and public-safety voice, pagers and utility
 meters are excluded, and that exclusion is printed with the table.
 
-One dongle sees about 2.4 MHz around its centre frequency, so channels
+One dongle sees about 2.4 MHz around its center frequency, so channels
 that fit together are one preset (EOT with DPU, both AIS channels, the
 ACARS set) and ones that do not (EOT and HOT, 5 MHz apart) are two.
 """
@@ -24,6 +24,8 @@ import shutil
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from board.i18n import t
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 # The R820T/R860 tuner in every supported dongle steps through these gains
@@ -98,7 +100,7 @@ PRESETS: list[Preset] = [
            quiet_text="Listening on 457.9375 MHz; no train telemetry yet, which is normal until a train is in range.",
            grace_s=60, stale_s=180, window_s=600),
     Preset("ais", "Ships: AIS 162 MHz", "161.975 + 162.025 MHz",
-           "Ships and boats carrying AIS: name, position, speed, destination. Harbours, rivers and lakes with patrol or working boats within line of sight.",
+           "Ships and boats carrying AIS: name, position, speed, destination. Harbors, rivers and lakes with patrol or working boats within line of sight.",
            "VHF antenna for 162 MHz (dipole legs about 46 cm), as high as possible; only useful within sight of water",
            "AIS-catcher", "nothing", "built", feeds="ship", binary="AIS-catcher",
            install_mac="scripts/install-radio-mac.sh ais",
@@ -115,7 +117,7 @@ PRESETS: list[Preset] = [
            "The nearest weather service balloon's own telemetry as it drifts over", "UHF antenna",
            "radiosonde_auto_rx", "the SondeHub API", "candidate"),
     Preset("ism433", "Passing cars and sensors: 433.92 MHz", "433.92 MHz",
-           "Tyre-pressure sensors of passing cars, weather stations, doorbells (local only, never published)",
+           "Tire-pressure sensors of passing cars, weather stations, doorbells (local only, never published)",
            "UHF antenna", "rtl_433", "nothing; new: a car just passed", "candidate"),
     Preset("acars", "Aircraft datalink: ACARS 131 MHz", "129 to 131.7 MHz, several channels",
            "Aircraft text datalink: gate times, weather requests", "VHF antenna", "acarsdec", "nothing", "candidate"),
@@ -140,9 +142,10 @@ def get(listen: str) -> Preset | None:
 
 
 def catalogue() -> list[dict]:
-    """The table for the admin page."""
-    return [{"id": p.id, "label": p.label, "band": p.band, "hears": p.hears, "antenna": p.antenna,
-             "decoder": p.decoder, "replaces": p.replaces, "status": p.status} for p in PRESETS]
+    """The table for the admin page, worded in the active language; the
+    status stays the key the page compares."""
+    return [{"id": p.id, "label": t(p.label), "band": t(p.band), "hears": t(p.hears), "antenna": t(p.antenna),
+             "decoder": t(p.decoder), "replaces": t(p.replaces), "status": p.status} for p in PRESETS]
 
 
 def _nearest_gain(value) -> str:

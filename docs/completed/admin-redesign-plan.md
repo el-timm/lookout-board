@@ -36,7 +36,7 @@ has its own URL. The landing page comes first and is status, not settings.
 | Screen | `/admin/screen` | Board name, third panel, between passes, tiles at once, running timer, Santa. Advanced: LED brightness and idle rotation |
 | Aircraft | `/admin/aircraft` | Radius, ceiling, heads-up minutes, military radius. Advanced: high-flier radius, arrivals watch, keep up after leaving, same aircraft again after, poll interval, public feed while the radio listens and its interval |
 | Trains | `/admin/trains` | Amtrak station, Amtrak radius, heads-up distance. Advanced: Amtrak poll, freight "is here" level, keep a train up after last seen |
-| Ships and radios | `/admin/radios` | The dongle table (today's receivers page), ship radius and hold, the antenna wording, the catalogue of bands. Each dongle links to its live raw view at `/admin/radios/<device>` |
+| Ships and radios | `/admin/radios` | The dongle table (today's receivers page), ship radius and hold, the antenna wording, the catalog of bands. Each dongle links to its live raw view at `/admin/radios/<device>` |
 | Weather | `/admin/weather` | Units, week-ahead source. Advanced: refresh interval |
 | Sky and nature | `/admin/nature` | eBird key and bird radius, iNaturalist, rocket launches, weather balloons, Starlink; a "Nearby happenings" group for earthquakes and traffic. Advanced: report hold, days back |
 | Where the board is | `/admin/location` | Current place, time zone, the move form, "Use this device's location", the airports and rail lines found (read only) |
@@ -155,7 +155,7 @@ Branding, all local files under `board/static/brand/`:
   the phone (no iOS zoom on focus), 15 px on the desktop, 13 px help, 11 px
   letter-spaced capitals for card headings, 22 px page titles.
 
-Colour meaning is the kiosk's: amber for values, cyan for links and the active
+Color meaning is the kiosk's: amber for values, cyan for links and the active
 nav item, green for saved and listening, yellow for "needs attention", red only
 for offline and a failed save.
 
@@ -192,7 +192,7 @@ for offline and a failed save.
 +------------------------------------------+
 ```
 
-## 4. Save behaviour
+## 4. Save behavior
 
 Save on change, one field at a time, with a visible saved state. Reasoning: the
 hot reload already applies every save within seconds, so a page-wide Save adds a
@@ -243,7 +243,7 @@ pill, not under every field.
   a checkbox with `role="switch"`; focus is a 2 px cyan outline with offset on
   every interactive element, never removed. Contrast: body `#ddd` on `#000`
   (15:1), help `#9a9a9a` on `#0d0d0d` (7:1; today's `#777` on `#111` is 4:1 and
-  goes up), grey values never below 4.5:1. The state dots always sit next to a
+  goes up), gray values never below 4.5:1. The state dots always sit next to a
   word. `prefers-reduced-motion` turns the saved fade into a plain swap.
 
 ## 6. Technical approach
@@ -349,7 +349,7 @@ streams inside the shell; the old `/admin/receivers` URL redirects.
 
 **Phase 5: polish and docs.**
 Keyboard-only pass (Tab order, Enter and Space on toggles and segments, focus
-visible), contrast check of every colour in `admin.css`, README and
+visible), contrast check of every color in `admin.css`, README and
 `docs/more-sources.md` updated (the `SETTING_UI` entry a source may add, the
 Advanced page for simulate), this plan moved to `docs/completed/`.
 

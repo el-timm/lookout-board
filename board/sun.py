@@ -5,8 +5,8 @@ Computed locally with PyEphem, no network. Recomputed every 60 s; the last
 good answer is kept if a computation fails.
 
 Horizons: sunrise and sunset use the upper limb at -0:34 (standard
-refraction, the almanac convention); civil twilight is the Sun's centre at
--6 deg; golden hour is the centre at +6 deg.
+refraction, the almanac convention); civil twilight is the Sun's center at
+-6 deg; golden hour is the center at +6 deg.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone, tzinfo
 import ephem
 
 from board.config import Config
+from board.i18n import t
 
 log = logging.getLogger(__name__)
 
@@ -118,21 +119,23 @@ class SunSource:
             obs.date = now.astimezone(timezone.utc)
             at = _event(obs, sun, "-0:34", "next_rising", False)
             nxt = ("sunrise", at) if at else None
+        # "name" is the key the kiosk compares (sunrise or sunset); "label" is the word to show.
         next_event = None
         if nxt:
-            next_event = {"name": nxt[0], "at": clock(nxt[1].astimezone(tz)),
-                          "in_s": int((nxt[1] - now).total_seconds()), "at_epoch": int(nxt[1].timestamp())}
+            name, at = nxt
+            next_event = {"name": name, "label": t("sunrise") if name == "sunrise" else t("sunset"),
+                          "at": clock(at.astimezone(tz)), "in_s": int((at - now).total_seconds()), "at_epoch": int(at.timestamp())}
 
         # The arcs: alt/az every 15 min from local 0:00 to 24:00, for drawing.
         moon = ephem.Moon()
         path, moon_path = [], []
         for i in range(97):
-            t = i * 0.25
-            obs.date = (midnight + timedelta(hours=t)).astimezone(timezone.utc)
+            hour = i * 0.25
+            obs.date = (midnight + timedelta(hours=hour)).astimezone(timezone.utc)
             sun.compute(obs)
-            path.append([t, int(round(math.degrees(float(sun.alt)))), int(round(math.degrees(float(sun.az))))])
+            path.append([hour, int(round(math.degrees(float(sun.alt)))), int(round(math.degrees(float(sun.az))))])
             moon.compute(obs)
-            moon_path.append([t, int(round(math.degrees(float(moon.alt)))), int(round(math.degrees(float(moon.az))))])
+            moon_path.append([hour, int(round(math.degrees(float(moon.alt)))), int(round(math.degrees(float(moon.az))))])
 
         # The Moon now and its rise/set today (a day can have none of one or the other).
         obs.date = now.astimezone(timezone.utc)

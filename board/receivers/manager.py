@@ -18,7 +18,7 @@ or stale output and restarts with backoff. The board's sources ask
 `healthy(kind)` and `adsb_aircraft()`; the admin page and the screen get
 `status()`.
 
-Child processes get their own session so the whole group can be signalled
+Child processes get their own session so the whole group can be signaled
 at shutdown; their output goes to a per-receiver log file, never to the
 board's log.
 """
@@ -41,6 +41,7 @@ from pathlib import Path
 
 from board.receivers import aircraft_db, devices, icao, presets
 from board.receivers.tail import LineTail
+from board.i18n import t
 
 log = logging.getLogger(__name__)
 
@@ -51,7 +52,7 @@ HEALTHY_RESET_S = 600
 STOP_WAIT_S = 3
 LOG_TAIL_LINES = 3
 RAW_LINES = 400                 # raw lines kept per receiver for the live view
-RAW_LOG_MAX = 20 * 1024 * 1024  # a decoder log this large is truncated (AIS in a busy harbour)
+RAW_LOG_MAX = 20 * 1024 * 1024  # a decoder log this large is truncated (AIS in a busy harbor)
 CSV_ROTATE_AT = 20 * 1024 * 1024  # traintap's CSVs roll to .1 at a restart once this large
 SWEEP_DWELL_S = 75              # per gain step: readsb settles in about 15 s, then a full minute of counting
 BENIGN = ("PLL not locked", "Found Rafael Micro", "Exact sample rate", "Allocating", "Using device", "Detached kernel driver")
@@ -274,8 +275,8 @@ class ReceiverManager:
         for r in self.receivers:
             rows.append({
                 "device": r.entry["device"], "index": r.index, "listen": r.entry["listen"],
-                "label": r.preset.label if r.preset else r.entry["listen"], "name": r.entry["name"],
-                "band": r.preset.band if r.preset else "", "antenna": r.preset.antenna if r.preset else "",
+                "label": t(r.preset.label) if r.preset else r.entry["listen"], "name": r.entry["name"],
+                "band": t(r.preset.band) if r.preset else "", "antenna": t(r.preset.antenna) if r.preset else "",
                 "decoder": r.preset.decoder if r.preset else "",
                 "state": r.state, "state_text": r.state_text, "hint": r.hint, "hint_level": r.hint_level,
                 "packets_min": None if r.state not in HEALTHY else int(round(self._rate(r, now) / 10.0) * 10),
@@ -289,7 +290,7 @@ class ReceiverManager:
         return {"library": {"found": self.scan.library_found, "hint": self.scan.hint, "path": self.scan.path},
                 "devices": [{"index": d.index, "serial": d.serial, "name": d.product or d.name} for d in self.scan.devices],
                 "duplicates": list(self.scan.duplicates),
-                "receivers": rows, "catalogue": presets.catalogue(), "excluded": presets.EXCLUDED_NOTE,
+                "receivers": rows, "catalogue": presets.catalogue(), "excluded": t(presets.EXCLUDED_NOTE),
                 "ts": int(now // 10 * 10)}
 
     def shutdown(self) -> None:
@@ -307,7 +308,7 @@ class ReceiverManager:
                 self._signal(r, signal.SIGKILL)
                 self._wait(r, time.time() + 1)
             r.proc = None
-            r.state, r.state_text = "stopped", "Stopped with the board."
+            r.state, r.state_text = "stopped", t("Stopped with the board.")
 
     # The tick ------------------------------------------------------------
 
@@ -337,7 +338,7 @@ class ReceiverManager:
         keys = [(e["device"], e["listen"], e["gain"], e["ppm"]) for e in wanted]
         for r in list(self.receivers):
             if r.key not in keys:
-                self._stop(r, "Removed from the configuration.")
+                self._stop(r, t("Removed from the configuration."))
                 self.receivers.remove(r)
         have = {r.key: r for r in self.receivers}
         new = []
@@ -367,42 +368,43 @@ class ReceiverManager:
             self._db_mtime = mtime
             # A refreshed database only applies at a restart; take it at
             # night so nobody watches the positions blink.
-            t = datetime.now()
-            if t.hour == 3 and t.minute < 10:
+            at = datetime.now()
+            if at.hour == 3 and at.minute < 10:
                 self._db_file = str(f)
         for r in self.receivers:
             if r.entry["listen"] == "adsb" and r.alive() and r.db_file != self._db_file:
-                self._stop(r, "Restarting to load the aircraft database.")
+                self._stop(r, t("Restarting to load the aircraft database."))
                 r.next_start = now
 
     def _step(self, r: Receiver, now: float) -> None:
         if r.preset is None:
-            self._set(r, "unsupported", f"Unknown preset {r.entry['listen']!r}.")
+            self._set(r, "unsupported", t("Unknown preset {listen}.", listen=repr(r.entry["listen"])))
             return
         if r.preset.status != "built":
-            self._set(r, "unsupported", f"{r.preset.label}: no decoder built into the board yet.",
-                      hint="Listed so a dongle can be planned for it; see the table below.", level="info")
+            self._set(r, "unsupported", t("{label}: no decoder built into the board yet.", label=t(r.preset.label)),
+                      hint=t("Listed so a dongle can be planned for it; see the table below."), level="info")
             return
         if r.is_fake:
             self._probe(r, now)
             return
         if not self.scan.library_found:
-            self._stop(r, "librtlsdr is not installed.")
-            self._set(r, "no_library", "Cannot see USB dongles: librtlsdr is not installed.", hint=self.scan.hint, level="error")
+            self._stop(r, t("librtlsdr is not installed."))
+            self._set(r, "no_library", t("Cannot see USB dongles: librtlsdr is not installed."), hint=self.scan.hint, level="error")
             return
         if r.entry["device"] in self.scan.duplicates:
-            self._stop(r, "Duplicate serial.")
-            self._set(r, "duplicate", f"Two dongles report serial {r.entry['device']}; the board will not guess which is which.",
-                      hint="Run scripts/label-dongles.sh with one dongle plugged in at a time, then set the new serials here.", level="warning")
+            self._stop(r, t("Duplicate serial."))
+            self._set(r, "duplicate", t("Two dongles report serial {device}; the board will not guess which is which.", device=r.entry["device"]),
+                      hint=t("Run scripts/label-dongles.sh with one dongle plugged in at a time, then set the new serials here."), level="warning")
             return
         found = self._find_device(r)
         if found is None:
             if r.alive():
-                self._stop(r, "Dongle unplugged.")
+                self._stop(r, t("Dongle unplugged."))
             r.failures = 0                  # a replug starts clean
-            self._set(r, "absent", f"No dongle with serial {r.entry['device']} is plugged in.",
-                      hint="Plug it in; the board starts the decoder by itself." if not self.scan.devices
-                      else f"Plugged in now: {', '.join(d.serial for d in self.scan.devices)}.", level="warning")
+            serials = ", ".join(d.serial for d in self.scan.devices)
+            self._set(r, "absent", t("No dongle with serial {device} is plugged in.", device=r.entry["device"]),
+                      hint=t("Plug it in; the board starts the decoder by itself.") if not self.scan.devices
+                      else t("Plugged in now: {serials}.", serials=serials), level="warning")
             return
         if not r.alive():
             self._raw_close(r)
@@ -412,13 +414,14 @@ class ReceiverManager:
                 r.failures += 1
                 r.next_start = now + BACKOFF_S[min(r.failures - 1, len(BACKOFF_S) - 1)]
                 self._scan_at = 0           # look at the bus again right away
-                self._set(r, "down", f"{r.preset.decoder} exited (code {code}); restarting in {int(r.next_start - now)} s.", level="warning")
+                self._set(r, "down", t("{decoder} exited (code {code}); restarting in {s} s.", decoder=r.preset.decoder, code=code,
+                                       s=int(r.next_start - now)), level="warning")
                 return
             if now < r.next_start:
                 return
             if now - r.binary_checked >= BINARY_RECHECK_S and r.preset.binary_path() is None:
                 r.binary_checked = now
-                self._set(r, "missing_decoder", f"{r.preset.decoder} is not installed.", hint=r.preset.install_hint, level="error")
+                self._set(r, "missing_decoder", t("{decoder} is not installed.", decoder=r.preset.decoder), hint=r.preset.install_hint, level="error")
                 r.next_start = now + BINARY_RECHECK_S
                 return
             self._start(r, found.index, now)
@@ -443,9 +446,9 @@ class ReceiverManager:
             except OSError:
                 pass
             if kind == "eot" and r.alive() and self._files_need_roll(r):
-                t = datetime.now()
-                if t.hour == 3 and t.minute < 10:
-                    self._stop(r, "Restarting to roll the packet logs.")
+                at = datetime.now()
+                if at.hour == 3 and at.minute < 10:
+                    self._stop(r, t("Restarting to roll the packet logs."))
                     r.next_start = now
                     return
             if kind == "adsb":
@@ -553,11 +556,11 @@ class ReceiverManager:
 
     def _start(self, r: Receiver, index: int, now: float) -> None:
         if not self.enabled:
-            self._set(r, "stopped", "Decoders are not started in --once mode.")
+            self._set(r, "stopped", t("Decoders are not started in --once mode."))
             return
         argv = presets.command(r.preset, r.entry, self.cfg.location, r.paths, index, self._db_file)
         if argv is None:
-            self._set(r, "missing_decoder", f"{r.preset.decoder} is not installed.", hint=r.preset.install_hint, level="error")
+            self._set(r, "missing_decoder", t("{decoder} is not installed.", decoder=r.preset.decoder), hint=r.preset.install_hint, level="error")
             r.next_start = now + BINARY_RECHECK_S
             return
         try:
@@ -573,7 +576,7 @@ class ReceiverManager:
         except OSError as e:
             r.failures += 1
             r.next_start = now + BACKOFF_S[min(r.failures - 1, len(BACKOFF_S) - 1)]
-            self._set(r, "down", f"Could not start {r.preset.decoder}: {e}", level="error")
+            self._set(r, "down", t("Could not start {decoder}: {error}", decoder=r.preset.decoder, error=e), level="error")
             return
         r.index, r.db_file = index, self._db_file
         r.started_at, r.stopped_at = now, None
@@ -587,7 +590,7 @@ class ReceiverManager:
         r.json_data = None
         r.csv_size = 0
         log.info("receivers: started %s for %s on device %s (index %d)", r.preset.decoder, r.entry["listen"], r.entry["device"], index)
-        self._set(r, "starting", f"Starting {r.preset.decoder} on {r.preset.band}.")
+        self._set(r, "starting", t("Starting {decoder} on {band}.", decoder=r.preset.decoder, band=t(r.preset.band)))
 
     def _rotate_files(self, r: Receiver) -> None:
         """Before a decoder starts: a CSV it appends to (traintap's packet and
@@ -656,34 +659,38 @@ class ReceiverManager:
         if not fresh:
             if r.is_fake or not in_grace:
                 if r.alive() and not r.is_fake:
-                    self._stop(r, "No output; restarting.")
+                    self._stop(r, t("No output; restarting."))
                     r.failures += 1
                     r.next_start = now + BACKOFF_S[min(r.failures - 1, len(BACKOFF_S) - 1)]
-                self._set(r, "down", f"No output from {p.decoder} for over {int(p.stale_s)} s." if not r.is_fake
-                          else "The fake aircraft.json stopped updating.", level="warning")
+                self._set(r, "down", t("No output from {decoder} for over {s} s.", decoder=p.decoder, s=int(p.stale_s)) if not r.is_fake
+                          else t("The fake aircraft.json stopped updating."), level="warning")
             elif r.state != "starting":
-                self._set(r, "starting", f"Starting {p.decoder} on {p.band}.")
+                self._set(r, "starting", t("Starting {decoder} on {band}.", decoder=p.decoder, band=t(p.band)))
             return
         if r.started_at is not None and now - r.started_at > HEALTHY_RESET_S:
             r.failures = 0
         quiet = r.last_decode is None or now - r.last_decode > p.window_s
         if quiet:
             if r.last_decode is None:
-                self._set(r, "quiet", p.quiet_text)
+                self._set(r, "quiet", t(p.quiet_text))
             else:
                 m = int((now - r.last_decode) // 60)
-                ago = f"{m} min ago" if m < 120 else f"{m // 60} h ago"
-                self._set(r, "quiet", f"Quiet now on {p.band}; last decode {ago}" + (f" ({r.last_note})." if r.last_note else "."))
+                ago = t("{m} min ago", m=m) if m < 120 else t("{h} h ago", h=m // 60)
+                if r.last_note:
+                    text = t("Quiet now on {band}; last decode {ago} ({note}).", band=t(p.band), ago=ago, note=r.last_note)
+                else:
+                    text = t("Quiet now on {band}; last decode {ago}.", band=t(p.band), ago=ago)
+                self._set(r, "quiet", text)
             return
         rate = self._rate(r, now)
         hint = level = None
         if p.weak_per_min is not None and rate < p.weak_per_min:
             r.weak_since = r.weak_since or now
             if now - r.weak_since >= p.weak_after_s:
-                hint, level = p.weak_text, "warning"
+                hint, level = t(p.weak_text), "warning"
         else:
             r.weak_since = None
-        self._set(r, "listening", f"Listening on {p.band}: about {int(rate)} messages a minute.", hint=hint, level=level)
+        self._set(r, "listening", t("Listening on {band}: about {rate} messages a minute.", band=t(p.band), rate=int(rate)), hint=hint, level=level)
 
     def _probe_json(self, r: Receiver, now: float) -> tuple[bool, int]:
         """readsb (or the fake writer): aircraft.json freshness and the
@@ -738,7 +745,7 @@ class ReceiverManager:
             except ValueError:
                 continue
             r.heard.append(epoch)
-            r.last_note = f"unit {f[6]}" if f[6] else None
+            r.last_note = t("unit {unit}", unit=f[6]) if f[6] else None
             if r.last_decode is None or epoch > r.last_decode:
                 r.last_decode = epoch
             if now - epoch < 120:

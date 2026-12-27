@@ -27,6 +27,8 @@ import threading
 import time
 from pathlib import Path
 
+from board.i18n import t
+
 log = logging.getLogger("board.updater")
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,17 +37,23 @@ QUIET_WAIT_S = 15 * 60              # hold a restart this long at most while til
 INSTALL_FILES = ("deploy/", "scripts/install-pi.sh")    # changes here need the install script run again
 TITLES_SHOWN = 5
 
-PHASES = {
-    "not_git": "Not a git checkout, so updates are off.",
-    "no_remote": "No remote named origin, so updates are off.",
-    "off": "Updates are off.",
-    "idle": "",                      # worded from behind / dirty below
-    "checking": "Checking for updates...",
-    "updating": "Updating...",
-    "restart_pending": "Update installed; restarting when the screen is quiet.",
-    "failed": "Update failed",
-    "error": "Could not check",
-}
+
+def _phase_text(phase: str) -> str:
+    """The Board card's sentence for a phase. idle, failed and error are
+    worded in status() from what the last check found."""
+    if phase == "not_git":
+        return t("Not a git checkout, so updates are off.")
+    if phase == "no_remote":
+        return t("No remote named origin, so updates are off.")
+    if phase == "off":
+        return t("Updates are off.")
+    if phase == "checking":
+        return t("Checking for updates...")
+    if phase == "updating":
+        return t("Updating...")
+    if phase == "restart_pending":
+        return t("Update installed; restarting when the screen is quiet.")
+    return ""
 
 
 def _git(*args: str, timeout: float = 60) -> tuple[int, str]:
@@ -184,7 +192,7 @@ class Updater:
         if rc:
             self._log(f"fetch failed: {out}")
             with self.lock:
-                self.phase, self.error, self.checked = "error", _first_line(out) or "fetch failed", time.time()
+                self.phase, self.error, self.checked = "error", _first_line(out) or t("fetch failed"), time.time()
             return
         ref = f"origin/{branch}"
         _, remote = _git("rev-parse", ref)
@@ -222,7 +230,7 @@ class Updater:
         rc, out = _git("merge", "--ff-only", ref)
         self._log(out)
         if rc:
-            self._fail(prev, "fast-forward failed", out)
+            self._fail(prev, t("fast-forward failed"), out)
             return
         _, changed = _git("diff", "--name-only", prev, "HEAD")
         steps: list[list[str]] = []
@@ -241,11 +249,12 @@ class Updater:
             try:
                 p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=600)
             except (OSError, subprocess.TimeoutExpired) as e:
-                self._fail(prev, f"{cmd[0]} did not run", str(e))
+                self._fail(prev, t("{command} did not run", command=cmd[0]), str(e))
                 return
             self._log((p.stdout + p.stderr).strip())
             if p.returncode:
-                self._fail(prev, f"check failed: {' '.join(Path(c).name for c in cmd[:2])}", p.stdout + p.stderr)
+                step = " ".join(Path(c).name for c in cmd[:2])
+                self._fail(prev, t("check failed: {step}", step=step), p.stdout + p.stderr)
                 return
         new = version_info()
         with self.lock:
@@ -289,26 +298,30 @@ class Updater:
             titles, checked, error = list(self.titles), self.checked, self.error
             install_changed, new = self.install_changed, self.new_version
         ago = int(time.time() - checked) if checked else None
-        text = PHASES.get(phase, "")
+        text = _phase_text(phase)
+        one = behind == 1                   # each count has its own whole sentence (docs/languages.md)
         if phase == "idle":
             if not checked:
-                text = "Not checked yet."
+                text = t("Not checked yet.")
             elif behind and dirty:
-                text = f"{_changes(behind)} on GitHub, but this checkout has local changes; not updating."
+                text = (t("1 change on GitHub, but this checkout has local changes; not updating.") if one
+                        else t("{n} changes on GitHub, but this checkout has local changes; not updating.", n=behind))
             elif behind and not ff_ok:
-                text = f"{_changes(behind)} on GitHub, but this checkout has moved on its own; not updating."
+                text = (t("1 change on GitHub, but this checkout has moved on its own; not updating.") if one
+                        else t("{n} changes on GitHub, but this checkout has moved on its own; not updating.", n=behind))
             elif behind and self.remote_sha == self.failed_sha:
-                text = f"{_changes(behind)} on GitHub; the last try failed and is not retried until the next push."
+                text = (t("1 change on GitHub; the last try failed and is not retried until the next push.") if one
+                        else t("{n} changes on GitHub; the last try failed and is not retried until the next push.", n=behind))
             elif behind:
-                text = f"Update available: {_changes(behind)}."
+                text = t("Update available: 1 change.") if one else t("Update available: {n} changes.", n=behind)
             elif self.head and self.version and self.head["sha"] != self.version["sha"]:
-                text = f"Up to date, and the checkout ({self.head['short']}) is ahead of what is running; restart to run it."
+                text = t("Up to date, and the checkout ({short}) is ahead of what is running; restart to run it.", short=self.head["short"])
             else:
-                text = "Up to date."
+                text = t("Up to date.")
         elif phase == "failed":
-            text = f"Update failed: {error}" if error else "Update failed."
+            text = t("Update failed: {error}", error=error) if error else t("Update failed.")
         elif phase == "error":
-            text = f"Could not check: {error}" if error else "Could not check."
+            text = t("Could not check: {error}", error=error) if error else t("Could not check.")
         return {
             "version": self.version, "new_version": new, "phase": phase, "mode": mode, "every_min": every / 60,
             "branch": branch or self._tracked_branch(), "text": text, "behind": behind, "titles": titles,
@@ -328,7 +341,3 @@ def _first_line(text: str) -> str:
         if line.strip():
             return line.strip()[:160]
     return ""
-
-
-def _changes(n: int) -> str:
-    return f"{n} change{'' if n == 1 else 's'}"

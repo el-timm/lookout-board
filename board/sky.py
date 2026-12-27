@@ -15,6 +15,7 @@ from pathlib import Path
 import ephem
 
 from board.config import Config
+from board.i18n import t
 
 PLANETS = ["Mercury", "Venus", "Mars", "Jupiter", "Saturn"]
 BRIGHT_STARS = ["Sirius", "Canopus", "Arcturus", "Vega", "Capella", "Rigel", "Procyon", "Betelgeuse",
@@ -60,14 +61,14 @@ class SkySource:
         obs.date = datetime.now(timezone.utc)
         sun = ephem.Sun(obs)
         daytime = math.degrees(float(sun.alt)) > -6
-        when_label = "Now"
+        when_label = t("Now")
         if daytime:
             # Look ahead to 21:00 local tonight (or tomorrow if that is past).
             evening = now_local.replace(hour=21, minute=0, second=0, microsecond=0)
             if evening < now_local:
                 evening += timedelta(days=1)
             obs.date = evening.astimezone(timezone.utc)
-            when_label = "Tonight 9pm"
+            when_label = t("Tonight 9pm")
 
         planets = []
         for name in PLANETS:
@@ -119,7 +120,7 @@ class SkySource:
             if fig:
                 figures[abbr_of[c]] = fig["svg"]
                 overhead_images.append({"name": c, "abbr": abbr_of[c], "image": f"/constellation/{abbr_of[c]}.svg",
-                                        "where": f"{fig['dir']} {fig['alt']}° up"})
+                                        "where": t("{dir} {alt}° up", dir=fig["dir"], alt=fig["alt"])})
 
         return {
             "when": when_label,
@@ -153,10 +154,12 @@ def sky_tile(s: dict, cfg: Config) -> dict:
     if s["planets"]:
         planets = ", ".join(f"{p['name']} {p['dir']} {p['alt']}°" for p in s["planets"])
     else:
-        planets = "No planets up"
+        planets = t("No planets up")
     stars = ", ".join(f"{st['name']} ({st['con']})" for st in s["stars"][:4])
-    moon = (f"Moon {s['moon_dir']} {s['moon_alt']}°, {int(round(s['moon_phase']))}% lit"
-            if s["moon_up"] else "Moon below the horizon")
+    if s["moon_up"]:
+        moon = t("Moon {dir} {alt}°, {lit}% lit", dir=s["moon_dir"], alt=s["moon_alt"], lit=int(round(s["moon_phase"])))
+    else:
+        moon = t("Moon below the horizon")
     # The brightest planet up (or the Moon) is the tile's picture.
     lead = s["planets"][0]["name"] if s["planets"] else ("Moon" if s["moon_up"] else None)
     photo = _planet_image(lead) if lead else None
@@ -164,13 +167,13 @@ def sky_tile(s: dict, cfg: Config) -> dict:
         "kind": "sky", "key": "sky", "live": True, "age_s": 0, "timer": None, "ago": None,
         "photo": photo, "photo_credit": "NASA" if photo else None, "photo_link": None,
         "photo_path": str(STATIC / "planets" / f"{lead.lower()}.jpg") if photo else None,
-        "title": s["when"] if s["daytime"] else "Sky now",
+        "title": s["when"] if s["daytime"] else t("Sky now"),
         "subtitle": planets,
-        "detail": f"Overhead: {', '.join(s['overhead'])}",
+        "detail": t("Overhead: {names}", names=", ".join(s["overhead"])),
         "detail2": stars,
         "route": moon,
         "route_known": True,
-        "phase": "Straight up: " + s["zenith"],
+        "phase": t("Straight up: {name}", name=s["zenith"]),
         "tone": "info",
         "stats": "",
         "stats_short": "",

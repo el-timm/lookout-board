@@ -7,9 +7,9 @@ by observation time (docs/more-sources.md, "nature").
 
 One request every poll_s with a User-Agent naming the project, as the API's
 recommended practices ask (about one request a second at most, no harvesting).
-Place names are kept at the neighbourhood grain the birds use: a place_guess
+Place names are kept at the neighborhood grain the birds use: a place_guess
 that is a street address or coordinates becomes the OpenStreetMap
-neighbourhood for the point, never the address.
+neighborhood for the point, never the address.
 """
 
 from __future__ import annotations
@@ -24,12 +24,13 @@ import requests
 
 from board.config import Config
 from board.geo import bearing_deg, compass, haversine_nm
+from board.i18n import t
 
 log = logging.getLogger(__name__)
 
 INAT = "https://api.inaturalist.org/v1/observations"
 DEFAULT_TAXA = ["Plantae", "Insecta", "Mammalia", "Reptilia", "Amphibia", "Fungi", "Arachnida", "Mollusca"]
-# iNaturalist iconic taxon -> (card kind, label on the tap sheet).
+# iNaturalist iconic taxon -> (card kind, label on the tap sheet, shown through t()).
 KINDS = {
     "Plantae": ("plant", "Plant"), "Insecta": ("insect", "Insect"), "Mammalia": ("mammal", "Mammal"),
     "Reptilia": ("reptile", "Reptile"), "Amphibia": ("amphibian", "Amphibian"), "Fungi": ("fungus", "Fungus"),
@@ -42,7 +43,7 @@ GRADES = {"research": "Research grade", "needs_id": "Needs identification", "cas
 # so a page of fresh address-grain observations cannot stall the board loop.
 MAX_LOOKUPS_PER_POLL = 5
 # A place_guess whose first part is a street ("Mills Park Dr", "Abbey View Way",
-# "123 Main St") or coordinates: address grain, replaced by the neighbourhood.
+# "123 Main St") or coordinates: address grain, replaced by the neighborhood.
 STREET = re.compile(r"^[-\d]|\b(?:rd|road|dr|drive|st|street|ave|avenue|ln|lane|ct|court|blvd|boulevard|cir|circle|pl|place|"
                     r"pkwy|parkway|hwy|highway|way|ter|terrace|loop|trl|trail|path|row|sq|square|xing|crossing)\.?$", re.I)
 
@@ -107,31 +108,32 @@ class INaturalistSource:
         taxon = o.get("taxon") or {}
         kind, label = KINDS.get(taxon.get("iconic_taxon_name") or "", ("sighting", "Sighting"))
         sci = taxon.get("name") or ""
-        name = (taxon.get("preferred_common_name") or sci or "Something").strip()
+        name = (taxon.get("preferred_common_name") or sci or t("Something")).strip()
         name = name[:1].upper() + name[1:]      # iNaturalist writes common names in lower case
         obs_ts, when = self._when(o)
         dist = self._distance(lat, lon)
         where, where_status = self._where(o, lat, lon, allow_lookup)
         photo = (o.get("photos") or [{}])[0]
         url = (photo.get("url") or "").replace("/square.", "/medium.")
-        login = (o.get("user") or {}).get("login") or "an observer"
+        login = (o.get("user") or {}).get("login") or t("an observer")
         lic = self._licence(photo.get("license_code"))
         link = o.get("uri") or f"https://www.inaturalist.org/observations/{o.get('id')}"
-        details = [["Species", name]]
+        grade = o.get("quality_grade") or ""
+        details = [[t("Species"), name]]
         if sci and sci != name:
-            details.append(["Scientific name", sci])
+            details.append([t("Scientific name"), sci])
         if taxon.get("rank") and taxon["rank"] != "species":
-            details.append(["Identified to", taxon["rank"]])
-        details += [["Observer", login], ["When", when], ["Where", where], ["From here", dist],
-                    ["Position", f"{lat:.3f}, {lon:.3f}"],
-                    ["Quality grade", GRADES.get(o.get("quality_grade"), o.get("quality_grade") or "")],
-                    ["Photo licence", lic], ["Reported on", "iNaturalist"], ["Observation", link]]
+            details.append([t("Identified to"), taxon["rank"]])
+        details += [[t("Observer"), login], [t("When"), when], [t("Where"), where], [t("From here"), dist],
+                    [t("Position"), f"{lat:.3f}, {lon:.3f}"],
+                    [t("Quality grade"), t(GRADES[grade]) if grade in GRADES else grade],
+                    [t("Photo license"), lic], [t("Reported on"), "iNaturalist"], [t("Observation"), link]]
         return {
-            "kind": kind, "kind_label": label, "key": f"inat-{o.get('id')}",
+            "kind": kind, "kind_label": t(label), "key": f"inat-{o.get('id')}",
             "title": name, "subtitle": sci if sci != name else "",
-            "phase": f"Seen {when}, {dist}", "where": where, "obs_ts": obs_ts,
+            "phase": t("Seen {when}, {dist}", when=when, dist=dist), "when": when, "where": where, "obs_ts": obs_ts,
             "lat": lat, "lon": lon,
-            "photo": url or None, "photo_credit": f"iNaturalist, {login} ({lic})", "photo_link": link,
+            "photo": url or None, "photo_credit": t("iNaturalist, {observer} ({license})", observer=login, license=lic), "photo_link": link,
             "details": [[k, v] for k, v in details if v],
             "_where": where_status,
         }
@@ -159,42 +161,48 @@ class INaturalistSource:
                 dt = datetime.combine(d, dtime(12)).replace(tzinfo=tz) if tz else datetime.combine(d, dtime(12)).astimezone()
                 clock = ""
         except ValueError:
-            return None, o.get("observed_on_string") or "recently"
+            return None, o.get("observed_on_string") or t("recently")
         today = datetime.now(tz).date() if tz else datetime.now().date()
         days = (today - dt.date()).days
-        day = "today" if days == 0 else "yesterday" if days == 1 else dt.strftime("%A")
-        return dt.timestamp(), f"{day} {clock}".strip()
+        if days == 0:
+            text = t("today {time}", time=clock) if clock else t("today")
+        elif days == 1:
+            text = t("yesterday {time}", time=clock) if clock else t("yesterday")
+        else:
+            weekday = dt.strftime("%A")
+            text = t("{day} {time}", day=weekday, time=clock) if clock else weekday
+        return dt.timestamp(), text
 
     def _distance(self, lat: float, lon: float) -> str:
         loc = self.cfg.location
         nm = haversine_nm(loc.lat, loc.lon, lat, lon)
         if nm < 0.15:
-            return "right here"
+            return t("right here")
         dist = f"{nm * 1.852:.1f} km" if self.cfg.weather.units == "metric" else f"{nm * 1.1508:.1f} mi"
         return f"{dist} {compass(bearing_deg(loc.lat, loc.lon, lat, lon))}"
 
     def _where(self, o: dict, lat: float, lon: float, allow_lookup: bool) -> tuple[str, str]:
-        """The place at neighbourhood grain, and how it was found: "place" (the
+        """The place at neighborhood grain, and how it was found: "place" (the
         guess's first part), "looked_up" (a reverse geocode was spent) or
         "deferred" (the lookup budget was used up; the town for now).
 
         place_guess is usually a town ("Springfield") or a park and its town
         ("Riverside Park, Springfield, IL"); the first part is the place. A street or coordinates (STREET) is address grain and
-        becomes the OpenStreetMap neighbourhood instead.
+        becomes the OpenStreetMap neighborhood instead.
         """
         parts = [p.strip() for p in (o.get("place_guess") or "").split(",") if p.strip()]
         first = parts[0] if parts else ""
         if first and not STREET.search(first):
             return first, "place"
         if not allow_lookup:
-            return (parts[1] if len(parts) > 1 else "nearby"), "deferred"
+            return (parts[1] if len(parts) > 1 else t("nearby")), "deferred"
         from board.locate import place_name
-        return (place_name(lat, lon) or (parts[1] if len(parts) > 1 else "nearby")), "looked_up"
+        return (place_name(lat, lon) or (parts[1] if len(parts) > 1 else t("nearby"))), "looked_up"
 
     @staticmethod
     def _licence(code: str | None) -> str:
         if not code:
-            return "all rights reserved"
+            return t("all rights reserved")
         code = code.upper()                     # cc-by-nc -> CC BY-NC, cc0 -> CC0
         return "CC " + code[3:] if code.startswith("CC-") else code
 
@@ -211,7 +219,7 @@ class INaturalistSource:
             "geojson": {"coordinates": [loc.lon + 0.012, loc.lat + 0.015]},
             "taxon": {"name": "Cercis canadensis", "preferred_common_name": "eastern redbud", "iconic_taxon_name": "Plantae", "rank": "species"},
             "time_observed_at": datetime.fromtimestamp(now - 300).astimezone().isoformat(),
-            "place_guess": f"{place_name(self.cfg)} (simulated)", "quality_grade": "research",
+            "place_guess": t("{name} (simulated)", name=place_name(self.cfg)), "quality_grade": "research",
             "user": {"login": "lookout"}, "photos": [{"url": "", "license_code": "cc-by-nc"}],
         }, allow_lookup=False)
         from board import wiki
@@ -219,6 +227,6 @@ class INaturalistSource:
         pic = wiki.lead_image(self.session, "Cercis canadensis") or {}
         # The thumbnail: Wikimedia serves it to any client, the original not always.
         card.update({"photo": pic.get("photo_fallback") or pic.get("photo"),
-                     "photo_credit": "Wikipedia (simulated sighting)", "hold_s": 120, "tone": "info",
-                     "subtitle": "Cercis canadensis (simulated)"})
+                     "photo_credit": t("Wikipedia (simulated sighting)"), "hold_s": 120, "tone": "info",
+                     "subtitle": t("{name} (simulated)", name="Cercis canadensis")})
         return card

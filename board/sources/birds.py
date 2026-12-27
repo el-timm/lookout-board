@@ -21,6 +21,7 @@ import requests
 
 from board import wiki
 from board.config import Config
+from board.i18n import t
 
 log = logging.getLogger(__name__)
 
@@ -53,7 +54,7 @@ class BirdDetector:
             return []
         now = time.time()
         # Forget keys older than two days so the map does not grow forever.
-        self._seen = {k: t for k, t in self._seen.items() if now - t < 2 * 86400}
+        self._seen = {k: ts for k, ts in self._seen.items() if now - ts < 2 * 86400}
         out = []
         for o in sorted(obs, key=lambda o: o.get("obsDt", ""), reverse=True):
             key = f"{o.get('subId')}-{o.get('speciesCode')}"
@@ -72,11 +73,16 @@ class BirdDetector:
             dt = datetime.strptime(when, "%Y-%m-%d %H:%M")
             obs_ts = dt.timestamp()
             days = (datetime.now().date() - dt.date()).days
-            day = "today" if days == 0 else "yesterday" if days == 1 else dt.strftime("%A")
-            when_text = f"{day} {dt.strftime('%-I:%M%p').lower()}"
+            clock = dt.strftime("%-I:%M%p").lower()
+            if days == 0:
+                when_text = t("today {time}", time=clock)
+            elif days == 1:
+                when_text = t("yesterday {time}", time=clock)
+            else:
+                when_text = t("{day} {time}", day=dt.strftime("%A"), time=clock)
         except ValueError:
             when_text = when
-        name = o.get("comName") or o.get("speciesCode", "bird")
+        name = o.get("comName") or o.get("speciesCode") or t("bird")
         # eBird place names often end in the state, country and coordinates:
         # "123 Main Street, Springfield, Illinois, US (39.781, -89.650)".
         where = re.sub(r"\s*\([^)]*\)\s*$", "", o.get("locName") or "")
@@ -87,13 +93,13 @@ class BirdDetector:
         # A hotspot name ("Lake Crabtree County Park", "Bond Park--Lake Trail")
         # is kept, trimmed to the place itself. Anything that is not a place
         # name (a private location, which is usually someone's home; a street
-        # address; a rare-bird "stakeout" hotspot) becomes the neighbourhood
+        # address; a rare-bird "stakeout" hotspot) becomes the neighborhood
         # it sits in, from OpenStreetMap: the right grain, and never an address.
         not_a_place = bool(o.get("locationPrivate")) or re.match(r"^\d+\s", where or "") or \
             re.search(r"\bstakeout\b", where or "", re.I) or (where or "").upper().startswith("HOME")
         if where and not_a_place and o.get("lat") is not None:
             from board.locate import place_name
-            where = place_name(o["lat"], o["lng"]) or (parts[-1] if len(parts) > 1 else "nearby")
+            where = place_name(o["lat"], o["lng"]) or (parts[-1] if len(parts) > 1 else t("nearby"))
         elif where:
             where = where.split("--")[0].split(",")[0].strip()      # "Bond Park--Lake Trail", "Hemlock Bluffs, Cary" -> the place
         d = {

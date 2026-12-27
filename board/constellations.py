@@ -3,7 +3,7 @@
 Line data is d3-celestial's constellations.lines.json (Olaf Frohn, BSD-3),
 bundled in board/static: for each IAU abbreviation, polylines in right
 ascension and declination. Each figure is converted to the observer's
-altitude and azimuth and projected on a tangent plane around its centre, so
+altitude and azimuth and projected on a tangent plane around its center, so
 it appears the way it does when you face it: up is up, right is to your
 right. Overlays give the bearings: the horizon (if it is in frame), the
 ecliptic (the path of the Sun, Moon and planets), the celestial equator, and
@@ -17,6 +17,8 @@ import math
 from pathlib import Path
 
 import ephem
+
+from board.i18n import t
 
 DATA = Path(__file__).parent / "static" / "constellations.lines.json"
 _lines: dict[str, list[list[list[float]]]] | None = None
@@ -40,7 +42,7 @@ def _altaz(obs: ephem.Observer, ra_deg: float, dec_deg: float) -> tuple[float, f
 
 
 class _Frame:
-    """Gnomonic projection around a centre direction, scaled to a square viewBox."""
+    """Gnomonic projection around a center direction, scaled to a square viewBox."""
 
     def __init__(self, alt_c: float, az_c: float, size: int, height: int | None = None):
         self.a0, self.z0, self.size = math.radians(alt_c), math.radians(az_c), size
@@ -66,8 +68,8 @@ class _Frame:
         self.scale = min((self.size - 2 * pad) / span_x, (self.height - 2 * pad) / span_y)
         self.ox, self.oy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
 
-    def to_svg(self, t: tuple[float, float]) -> tuple[float, float]:
-        return self.size / 2 + (t[0] - self.ox) * self.scale, self.height / 2 + (t[1] - self.oy) * self.scale
+    def to_svg(self, tp: tuple[float, float]) -> tuple[float, float]:
+        return self.size / 2 + (tp[0] - self.ox) * self.scale, self.height / 2 + (tp[1] - self.oy) * self.scale
 
     def inside(self, p: tuple[float, float], margin: float = 0) -> bool:
         return -margin <= p[0] <= self.size + margin and -margin <= p[1] <= self.height + margin
@@ -85,7 +87,7 @@ def sky_figure(abbr: str, obs: ephem.Observer, bodies: list[dict], size: int = 1
         return None
     segs = [[_altaz(obs, ra, dec) for ra, dec in line] for line in lines]
     pts = [p for s in segs for p in s]
-    # Centre: mean direction vector (robust to azimuth wrap).
+    # Center: mean direction vector (robust to azimuth wrap).
     vx = sum(math.cos(math.radians(a)) * math.sin(math.radians(z)) for a, z in pts)
     vy = sum(math.cos(math.radians(a)) * math.cos(math.radians(z)) for a, z in pts)
     vz = sum(math.sin(math.radians(a)) for a, z in pts)
@@ -106,8 +108,8 @@ def sky_figure(abbr: str, obs: ephem.Observer, bodies: list[dict], size: int = 1
         run: list[tuple[float, float]] = []
         runs: list[list[tuple[float, float]]] = []
         for alt, az in samples:
-            t = fr.tangent(alt, az)
-            p = fr.to_svg(t) if t else None
+            tp = fr.tangent(alt, az)
+            p = fr.to_svg(tp) if tp else None
             if p and fr.inside(p, margin=size):
                 run.append(p)
             elif run:
@@ -132,29 +134,29 @@ def sky_figure(abbr: str, obs: ephem.Observer, bodies: list[dict], size: int = 1
     horizon = [(0.0, az) for az in range(int(az_c) - 120, int(az_c) + 121, 2)]
     below = [(-6.0, az) for az in range(int(az_c) - 120, int(az_c) + 121, 2)]
     polyline(below, 'stroke="#333" stroke-width="12" fill="none" opacity="0.9"')
-    polyline(horizon, 'stroke="#bbb" stroke-width="1.4" fill="none"', "horizon", "#ccc")
+    polyline(horizon, 'stroke="#bbb" stroke-width="1.4" fill="none"', t("horizon"), "#ccc")
     # Celestial equator and ecliptic.
     equator = [_altaz(obs, ra, 0.0) for ra in range(0, 361, 3)]
-    polyline(equator, 'stroke="#7fa7ff" stroke-width="1" stroke-dasharray="2,2" fill="none"', "equator", "#9fbfff")
+    polyline(equator, 'stroke="#7fa7ff" stroke-width="1" stroke-dasharray="2,2" fill="none"', t("equator"), "#9fbfff")
     ecl = []
     for lon in range(0, 361, 3):
         eq = ephem.Equatorial(ephem.Ecliptic(math.radians(lon), 0.0, epoch=ephem.J2000), epoch=ephem.J2000)
         ecl.append(_altaz(obs, math.degrees(float(eq.ra)), math.degrees(float(eq.dec))))
-    polyline(ecl, 'stroke="#ffcc33" stroke-width="1.1" stroke-dasharray="3,2" fill="none"', "ecliptic", "#ffd54a")
+    polyline(ecl, 'stroke="#ffcc33" stroke-width="1.1" stroke-dasharray="3,2" fill="none"', t("ecliptic"), "#ffd54a")
 
     # The figure itself.
     out.append('<g stroke="#fff" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" fill="none">')
     for s in proj:
-        ps = [fr.to_svg(t) for t in s if t]
+        ps = [fr.to_svg(tp) for tp in s if tp]
         if len(ps) >= 2:
             out.append('<path d="' + " ".join(f"{'M' if i == 0 else 'L'}{x:.1f},{y:.1f}" for i, (x, y) in enumerate(ps)) + '"/>')
     out.append('</g><g fill="#fff">')
     seen = set()
     for s in proj:
-        for t in s:
-            if not t:
+        for tp in s:
+            if not tp:
                 continue
-            x, y = fr.to_svg(t)
+            x, y = fr.to_svg(tp)
             key = (round(x, 1), round(y, 1))
             if key not in seen:
                 seen.add(key)
@@ -163,10 +165,10 @@ def sky_figure(abbr: str, obs: ephem.Observer, bodies: list[dict], size: int = 1
 
     # Planets and the Moon that fall inside the frame.
     for b in bodies:
-        t = fr.tangent(b["alt"], b["az"])
-        if not t:
+        tp = fr.tangent(b["alt"], b["az"])
+        if not tp:
             continue
-        x, y = fr.to_svg(t)
+        x, y = fr.to_svg(tp)
         if 0 <= x <= size and 0 <= y <= height:
             out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3" fill="#ffb000"/>'
                        f'<text x="{min(x + 4, size - 20):.1f}" y="{y + 1.5:.1f}" font-size="4.5" fill="#ffb000">{b["name"]}</text>')

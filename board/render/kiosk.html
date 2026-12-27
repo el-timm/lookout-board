@@ -273,9 +273,9 @@
 <body>
 <div id="board">
   <div id="env">
-    <div class="panel now"><h2>Now</h2><div class="clock" id="f-clock"></div><div class="date" id="f-date"></div>
+    <div class="panel now"><h2 id="f-now-h">Now</h2><div class="clock" id="f-clock"></div><div class="date" id="f-date"></div>
       <div class="small" id="f-sun"></div><div id="f-arc"></div><div class="small offline-note" id="f-offline"></div></div>
-    <div class="panel weather"><h2>Weather<span class="more">week ahead &rsaquo;</span></h2><div class="temp" id="f-temp"></div><div id="f-alert"></div><div class="small" id="f-cond"></div>
+    <div class="panel weather"><h2 id="f-wx-h">Weather<span class="more">week ahead &rsaquo;</span></h2><div class="temp" id="f-temp"></div><div id="f-alert"></div><div class="small" id="f-cond"></div>
       <div id="f-graph"></div><div class="small" id="f-detail"></div></div>
     <div class="panel sky"><h2 id="f-sky-h">Sky</h2><div id="f-sky"></div></div>
   </div>
@@ -306,6 +306,15 @@ function setHtml(id, html) {
 // render that drew it registers what the sheet should show for that id.
 const DETAILS = {};
 function tap(id, spec) { DETAILS[id] = spec; return ` data-tap="${esc(id)}"`; }
+// The language pack (env.lang, docs/languages.md): a string the pack lists
+// is shown in its words, any other as written here; {name} placeholders are
+// filled from kw. Every visible string on the page goes through this.
+function t(s, kw) {
+  const strings = (model && model.env && model.env.lang && model.env.lang.strings) || {};
+  let out = Object.prototype.hasOwnProperty.call(strings, s) ? strings[s] : s;
+  if (kw) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in kw ? String(kw[k]) : m));
+  return out;
+}
 // A picture that fails to load (the board was away, a request stuck behind
 // others) tries again a few times, a little later each time, with a fresh
 // URL so the browser does not hand back its failure. One listener covers
@@ -344,24 +353,24 @@ function minutesFrom(epoch, rnd, floor) {
   return Math.max(floor || 0, rnd === 'floor' ? Math.floor(m) : Math.round(m));
 }
 const itemMin = (epoch, rnd, floor, fallback) => typeof epoch === 'number' ? minutesFrom(epoch, rnd, floor) : fallback;
-function timerText(t) {
-  if (typeof t.timer_epoch === 'number' && t.timer_mode) {
-    const d = t.timer_epoch - serverNow();
-    if (t.timer_mode === 'cpa') return d > 0 ? `overhead in ${mmss(d)}` : `passed ${mmss(-d)} ago`;
-    if (t.timer_mode === 'eta') return `in ${Math.max(1, Math.ceil(d / 60))} min`;
-    if (t.timer_mode === 'age') return `here ${mmss(-d)}`;
+function timerText(tile) {
+  if (typeof tile.timer_epoch === 'number' && tile.timer_mode) {
+    const d = tile.timer_epoch - serverNow();
+    if (tile.timer_mode === 'cpa') return d > 0 ? t('overhead in {time}', { time: mmss(d) }) : t('passed {time} ago', { time: mmss(-d) });
+    if (tile.timer_mode === 'eta') return t('in {min} min', { min: Math.max(1, Math.ceil(d / 60)) });
+    if (tile.timer_mode === 'age') return t('here {time}', { time: mmss(-d) });
   }
-  return t.timer || '';
+  return tile.timer || '';
 }
 // A pass that just ended stays at full brightness; the last-pass tile dims
 // only once it is ten minutes old.
 function isDim(t) { return typeof t.ended_epoch === 'number' ? serverNow() - t.ended_epoch > 600 : true; }
-function agoText(t) {
-  if (typeof t.ended_epoch !== 'number') return t.ago || '';
-  const s = Math.max(0, Math.floor(serverNow() - t.ended_epoch));
-  if (s < 3600) return `${mmss(s)} ago`;
-  if (s < 86400) { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h < 6 ? `${h} h ${m} min ago` : `${h} h ago`; }
-  return `${Math.floor(s / 86400)} d ago`;
+function agoText(tile) {
+  if (typeof tile.ended_epoch !== 'number') return tile.ago || '';
+  const s = Math.max(0, Math.floor(serverNow() - tile.ended_epoch));
+  if (s < 3600) return t('{time} ago', { time: mmss(s) });
+  if (s < 86400) { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h < 6 ? t('{h} h {min} min ago', { h: h, min: m }) : t('{h} h ago', { h: h }); }
+  return t('{d} d ago', { d: Math.floor(s / 86400) });
 }
 // A next-up row or strip mention that counts down carries its epoch, so the
 // tick can redo the minutes without the markup being rebuilt.
@@ -372,7 +381,7 @@ function nuAttrs(i) {
 function nuItem(el) {
   return { min: minutesFrom(parseFloat(el.getAttribute('data-epoch')), el.getAttribute('data-rnd'), parseInt(el.getAttribute('data-floor') || '0', 10)), at: el.getAttribute('data-at') || null };
 }
-const whenText = i => i.now ? 'now' : i.min < 100 ? `in ${i.min} min` : (i.at ? `at ${i.at}` : `in ${Math.round(i.min / 60)} h`);
+const whenText = i => i.now ? t('now') : i.min < 100 ? t('in {min} min', { min: i.min }) : (i.at ? t('at {time}', { time: i.at }) : t('in {h} h', { h: Math.round(i.min / 60) }));
 // Text in place only: the timer and "ago" corners of the tiles, the minute
 // counts in the next-up column, and the strip's "in N min". Never markup.
 let tileByKey = {};
@@ -394,25 +403,26 @@ function tickTimers() {
   }
 }
 
-function tileHtml(t) {
+function tileHtml(tile) {
   // Birds: an uncropped photo (portraits are common) and a wrapping title (long names).
-  const bird = t.kind === 'bird';
-  const photo = t.photo ? `<img class="photo${bird ? ' contain' : ''}" src="${esc(t.photo)}" alt="">` : '';
-  const last = t.live
-    ? `<div class="stats"><span>${esc(t.stats || '')}</span><span class="timer" data-key="${esc(t.key)}"></span></div>`
-    : `<div class="ago" data-key="${esc(t.key)}"></div>`;
-  const credit = t.photo && t.photo_credit ? `<div class="credit">photo: ${esc(t.photo_credit)}</div>` : '';
-  const longTitle = String(t.title || '').length > 9;
-  const tapAttr = tap('tile:' + t.key, Object.assign({ title: t.title, sub: t.subtitle, kind: { aircraft: 'Aircraft', train: 'Train', bird: 'Bird sighting' }[t.kind] || t.kind_label || t.kind, photo: t.photo, rows: t.details || [] }, mapPicture(t)));
-  return `<div class="tile ${t.live ? '' : (isDim(t) ? 'dim' : '')}"${tapAttr}><div class="inner">${photo}
-    <div class="text"><div class="title${longTitle ? ' long' : ''}">${esc(t.title)}</div><div class="sub">${esc(t.subtitle)}</div>
-      <div class="detail">${esc(t.detail)}${t.detail2 ? ' &middot; ' + esc(t.detail2) : ''}</div>
-      <div class="body"><div class="route ${t.route_known ? '' : 'unknown'}">${esc(t.route)}</div>
-        <div class="phase ${esc(t.tone)}">${esc(t.phase)}</div>${last}${credit}</div></div></div></div>`;
+  const bird = tile.kind === 'bird';
+  const photo = tile.photo ? `<img class="photo${bird ? ' contain' : ''}" src="${esc(tile.photo)}" alt="">` : '';
+  const last = tile.live
+    ? `<div class="stats"><span>${esc(tile.stats || '')}</span><span class="timer" data-key="${esc(tile.key)}"></span></div>`
+    : `<div class="ago" data-key="${esc(tile.key)}"></div>`;
+  const credit = tile.photo && tile.photo_credit ? `<div class="credit">${t('photo: {credit}', { credit: esc(tile.photo_credit) })}</div>` : '';
+  const longTitle = String(tile.title || '').length > 9;
+  const kind = { aircraft: t('Aircraft'), train: t('Train'), bird: t('Bird sighting') }[tile.kind] || tile.kind_label || tile.kind;
+  const tapAttr = tap('tile:' + tile.key, Object.assign({ title: tile.title, sub: tile.subtitle, kind: kind, photo: tile.photo, rows: tile.details || [] }, mapPicture(tile)));
+  return `<div class="tile ${tile.live ? '' : (isDim(tile) ? 'dim' : '')}"${tapAttr}><div class="inner">${photo}
+    <div class="text"><div class="title${longTitle ? ' long' : ''}">${esc(tile.title)}</div><div class="sub">${esc(tile.subtitle)}</div>
+      <div class="detail">${esc(tile.detail)}${tile.detail2 ? ' &middot; ' + esc(tile.detail2) : ''}</div>
+      <div class="body"><div class="route ${tile.route_known ? '' : 'unknown'}">${esc(tile.route)}</div>
+        <div class="phase ${esc(tile.tone)}">${esc(tile.phase)}</div>${last}${credit}</div></div></div></div>`;
 }
 
 function conTap(c) {
-  return tap('con:' + c.abbr, { title: c.name, sub: `look ${c.where || ''}`, kind: 'Constellation overhead', photo: c.image ? c.image + '?' + Math.floor(Date.now() / 60000) : null, rows: c.details || [], tall: true });
+  return tap('con:' + c.abbr, { title: c.name, sub: t('look {where}', { where: c.where || '' }), kind: t('Constellation overhead'), photo: c.image ? c.image + '?' + Math.floor(Date.now() / 60000) : null, rows: c.details || [], tall: true });
 }
 // The week ahead, a card per day, in the charts layout (sized by layout()).
 // The weather sheet's body: the week as cards (day, icon, high, low, chance
@@ -424,14 +434,14 @@ function weekBodyHtml(w) {
   const cards = days.map((d, i) => `<div class="fc-day${i === 0 ? ' today' : ''}"><div class="d">${esc(d.day)}</div><div class="i">${wxIcon(d.code, true)}</div>
     <div class="hi">${tc(d.hi, w.unit)}°</div><div class="lo">${tc(d.lo, w.unit)}°</div>
     <div class="bar"><i style="width:${Math.max(0, Math.min(100, d.rain || 0))}%"></i></div><div class="r">${d.rain != null ? d.rain + '%' : '&nbsp;'}</div></div>`).join('');
-  const words = days.filter(d => d.text).map(d => `<div class="fc-w"><b>${esc(d.day)}</b><span>${esc(d.text)}${d.night_text ? `<span class="n"> · night: ${esc(d.night_text)}</span>` : ''}</span></div>`).join('');
-  const src = w.forecast_source ? `<div class="fc-src">Forecast from ${esc(w.forecast_source)}</div>` : '';
+  const words = days.filter(d => d.text).map(d => `<div class="fc-w"><b>${esc(d.day)}</b><span>${esc(d.text)}${d.night_text ? `<span class="n"> · ${t('night: {text}', { text: esc(d.night_text) })}</span>` : ''}</span></div>`).join('');
+  const src = w.forecast_source ? `<div class="fc-src">${t('Forecast from {source}', { source: esc(w.forecast_source) })}</div>` : '';
   return `<div class="fc-week">${cards}</div>${words}${src}`;
 }
 function forecastHtml(w) {
   const days = (w && w.days || []).filter(d => d.hi != null).slice(0, 7);
   if (!days.length) return '';
-  return `<div class="charts forecast"${tap('weather', DETAILS.weather || { title: 'Weather', rows: [] })}><h2>Week ahead</h2><div class="chart-row">${days.map(d =>
+  return `<div class="charts forecast"${tap('weather', DETAILS.weather || { title: t('Weather'), rows: [] })}><h2>${t('Week ahead')}</h2><div class="chart-row">${days.map(d =>
     `<div class="chart fc"><div class="d">${esc(d.day)}</div><div class="ico">${wxIcon(d.code, true)}</div><div class="hi">${tc(d.hi, w.unit)}°</div><div class="lo">${tc(d.lo, w.unit)}°</div><div class="r">${d.rain != null ? d.rain + '%' : ''}</div></div>`).join('')}</div></div>`;
 }
 function chartsHtml(s) {
@@ -439,9 +449,9 @@ function chartsHtml(s) {
   if (!list.length) return '';
   // Cache-bust with the minute so the figures follow the sky as it turns.
   const stamp = Math.floor(Date.now() / 60000);
-  return `<div class="charts"><h2>Overhead</h2><div class="chart-row">${list.map(c =>
-    `<div class="chart"${conTap(c)}><img src="${esc(c.image)}?${stamp}" alt=""><div class="n">${esc(c.name)}</div><div class="w">look ${esc(c.where || '')}</div></div>`).join('')}</div>
-    <div class="credit">white: stars and lines · grey: horizon · dashed gold: ecliptic (Sun, Moon, planets) · dashed blue: celestial equator · figures from d3-celestial</div></div>`;
+  return `<div class="charts"><h2>${t('Overhead')}</h2><div class="chart-row">${list.map(c =>
+    `<div class="chart"${conTap(c)}><img src="${esc(c.image)}?${stamp}" alt=""><div class="n">${esc(c.name)}</div><div class="w">${t('look {where}', { where: esc(c.where || '') })}</div></div>`).join('')}</div>
+    <div class="credit">${t('white: stars and lines · gray: horizon · dashed gold: ecliptic (Sun, Moon, planets) · dashed blue: celestial equator · figures from d3-celestial')}</div></div>`;
 }
 
 let timeZone;
@@ -463,7 +473,7 @@ function clock() {
   if ($('f-date').textContent !== date) $('f-date').textContent = date;
   if ($('f-clock').style.color !== clockColor) $('f-clock').style.color = clockColor;
 }
-// Clock colour follows the sky: gold by day, orange in twilight, blue at night.
+// Clock color follows the sky: gold by day, orange in twilight, blue at night.
 let clockColor = '#9fb7ff';
 function setClockColor(w, s) {
   if (w && w.is_day) clockColor = '#ffd54a';
@@ -533,7 +543,7 @@ function windSvg(fromDeg) {
   const rot = ((fromDeg || 0) + 180) % 360;
   return SVG(`<g transform="rotate(${rot} 32 32)"><path d="M32 8L44 30h-8v26h-8V30h-8z" fill="#9fd3ff"/></g>`);
 }
-// Temperature colour by feel: blue when freezing through teal, yellow, orange to red when hot.
+// Temperature color by feel: blue when freezing through teal, yellow, orange to red when hot.
 function tempColor(t, unit) {
   const f = unit === '°C' ? t * 9 / 5 + 32 : t;
   const stops = [[10, [120, 170, 255]], [32, [95, 179, 255]], [50, [90, 215, 215]], [65, [190, 225, 120]], [75, [255, 213, 74]], [88, [255, 150, 60]], [100, [255, 70, 70]]];
@@ -589,7 +599,7 @@ function sunArcSvg(sun, phase) {
     ${moonArc}<path d="${runs(sun.path)}" stroke="#b8860b" stroke-width="1.5" fill="none" stroke-dasharray="3,2"/>${sunMarker}${moonMarker}
 </svg>`;
 }
-// All-sky map: zenith in the centre, horizon on the rim, north up, with a
+// All-sky map: zenith in the center, horizon on the rim, north up, with a
 // satellite pass drawn from its rise through its peak to its set. `live` is
 // a body up now ({az or dir, alt}); opts.steady drops the pulse for one that
 // stays put (a planet, the Moon) and opts.label names it beside the dot.
@@ -604,9 +614,9 @@ function skyMapSvg(pass, live, opts) {
     // A quadratic curve through the peak: control point pulled so the curve passes through p1.
     const cx = 2 * p1[0] - (p0[0] + p2[0]) / 2, cy = 2 * p1[1] - (p0[1] + p2[1]) / 2;
     path = `<path d="M${p0[0].toFixed(1)},${p0[1].toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}" stroke="#ffb000" stroke-width="2" fill="none" stroke-dasharray="3,2"/>
-      <circle cx="${p0[0].toFixed(1)}" cy="${p0[1].toFixed(1)}" r="2.5" fill="#28dc50"/><text x="${p0[0].toFixed(1)}" y="${(p0[1] - 4).toFixed(1)}" font-size="5" fill="#28dc50" text-anchor="middle">rise</text>
-      <circle cx="${p2[0].toFixed(1)}" cy="${p2[1].toFixed(1)}" r="2.5" fill="#f03c3c"/><text x="${p2[0].toFixed(1)}" y="${(p2[1] - 4).toFixed(1)}" font-size="5" fill="#f03c3c" text-anchor="middle">set</text>
-      <circle cx="${p1[0].toFixed(1)}" cy="${p1[1].toFixed(1)}" r="2.5" fill="#ffb000"/><text x="${p1[0].toFixed(1)}" y="${(p1[1] - 4).toFixed(1)}" font-size="5" fill="#ffb000" text-anchor="middle">peak ${pass.max_alt}°</text>`;
+      <circle cx="${p0[0].toFixed(1)}" cy="${p0[1].toFixed(1)}" r="2.5" fill="#28dc50"/><text x="${p0[0].toFixed(1)}" y="${(p0[1] - 4).toFixed(1)}" font-size="5" fill="#28dc50" text-anchor="middle">${t('rise')}</text>
+      <circle cx="${p2[0].toFixed(1)}" cy="${p2[1].toFixed(1)}" r="2.5" fill="#f03c3c"/><text x="${p2[0].toFixed(1)}" y="${(p2[1] - 4).toFixed(1)}" font-size="5" fill="#f03c3c" text-anchor="middle">${t('set')}</text>
+      <circle cx="${p1[0].toFixed(1)}" cy="${p1[1].toFixed(1)}" r="2.5" fill="#ffb000"/><text x="${p1[0].toFixed(1)}" y="${(p1[1] - 4).toFixed(1)}" font-size="5" fill="#ffb000" text-anchor="middle">${t('peak {alt}°', { alt: pass.max_alt })}</text>`;
   }
   let now = '';
   if (live) {
@@ -636,7 +646,7 @@ function mapPicture(t) {
   const img = t.photo ? `<img src="${esc(t.photo)}" alt="">` : '';
   return { svg: `<div class="m-map ${img ? 'half' : 'parts1'}">${plan}${img}</div>`, photo: null, map: true };
 }
-// Plan view: the location in the centre, north up, range rings, the runways
+// Plan view: the location in the center, north up, range rings, the runways
 // around it, and an aircraft's trail, position, heading and projection.
 let lastMap = null;   // the latest map section (home, runways)
 function planMapSvg(m) {
@@ -655,8 +665,8 @@ function planMapSvg(m) {
   const xy = (lat, lon) => { const q = nm(lat, lon); return [C + q[0] / range * R, C - q[1] / range * R]; };
   const f = v => v.toFixed(1);
   let out = '';
-  // Range rings at a third and two thirds, labelled.
-  for (const k of [1 / 3, 2 / 3]) out += `<circle cx="${C}" cy="${C}" r="${f(R * k)}" fill="none" stroke="#222" stroke-width="0.6" stroke-dasharray="2,2"/><text x="${f(C + R * k + 1)}" y="${f(C - 1)}" font-size="4" fill="#555">${Math.round(range * k * 10) / 10} nm</text>`;
+  // Range rings at a third and two thirds, labeled.
+  for (const k of [1 / 3, 2 / 3]) out += `<circle cx="${C}" cy="${C}" r="${f(R * k)}" fill="none" stroke="#222" stroke-width="0.6" stroke-dasharray="2,2"/><text x="${f(C + R * k + 1)}" y="${f(C - 1)}" font-size="4" fill="#555">${t('{n} nm', { n: Math.round(range * k * 10) / 10 })}</text>`;
   // Runways: the one the aircraft is on in amber.
   for (const r of runways) {
     const a = xy(r.a[0], r.a[1]), b = xy(r.b[0], r.b[1]);
@@ -690,7 +700,7 @@ function planMapSvg(m) {
   const rot = m.track != null ? m.track : 0;
   out += `<g transform="translate(${f(here[0])},${f(here[1])}) rotate(${rot})"><path d="M0,-4 L2.6,3.5 L0,2 L-2.6,3.5 Z" fill="#fff"/></g>`;
   // The house.
-  out += `<circle cx="${C}" cy="${C}" r="1.8" fill="#00c8dc"/><text x="${C}" y="${C + 6}" font-size="4.5" fill="#00c8dc" text-anchor="middle">you</text>`;
+  out += `<circle cx="${C}" cy="${C}" r="1.8" fill="#00c8dc"/><text x="${C}" y="${C + 6}" font-size="4.5" fill="#00c8dc" text-anchor="middle">${t('you')}</text>`;
   return `<svg class="skymap plan" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, Helvetica, sans-serif">
     <circle cx="${C}" cy="${C}" r="${R}" fill="#050505" stroke="#444" stroke-width="1"/>
     <text x="${C}" y="7" font-size="6" fill="#999" text-anchor="middle">N</text>${out}</svg>`;
@@ -764,19 +774,21 @@ function santaHtml(e) {
   // The words: where he is, what is next, when he reaches here, and a count of presents.
   const here = st[pos.i], next = st[Math.min(pos.i + 1, st.length - 1)];
   const started = now >= santa.start_epoch, finished = now >= santa.end_epoch;
-  const over = !started ? 'Santa is loading the sleigh at the North Pole' : finished ? 'Santa is back at the North Pole' :
-    (pos.frac < 0.15 && !here.pole) ? `Santa is over ${esc(here.name)}${here.country ? ', ' + esc(here.country) : ''}` :
-    `Santa is between ${esc(here.name)} and ${esc(next.name)}`;
+  const place = esc(here.name) + (here.country ? ', ' + esc(here.country) : '');
+  const over = !started ? t('Santa is loading the sleigh at the North Pole') : finished ? t('Santa is back at the North Pole') :
+    (pos.frac < 0.15 && !here.pole) ? t('Santa is over {place}', { place: place }) :
+    t('Santa is between {here} and {next}', { here: esc(here.name), next: esc(next.name) });
   const nextIn = Math.max(0, next.at_epoch - now);
-  const nextText = !started ? `Departs ${clockStr(santa.start_epoch)}` : finished ? 'Every present delivered' :
-    `Next stop <b>${esc(next.name)}</b>${next.country ? ', ' + esc(next.country) : ''} in ${nextIn < 90 ? Math.round(nextIn) + ' s' : Math.round(nextIn / 60) + ' min'}`;
+  const stop = `<b>${esc(next.name)}</b>${next.country ? ', ' + esc(next.country) : ''}`;
+  const nextText = !started ? t('Departs {time}', { time: clockStr(santa.start_epoch) }) : finished ? t('Every present delivered') :
+    nextIn < 90 ? t('Next stop {stop} in {n} s', { stop: stop, n: Math.round(nextIn) }) : t('Next stop {stop} in {min} min', { stop: stop, min: Math.round(nextIn / 60) });
   const presents = Math.max(0, Math.min(1, (now - santa.start_epoch) / (santa.end_epoch - santa.start_epoch))) * santa.people;
-  const pres = presents >= 1e9 ? (presents / 1e9).toFixed(2) + ' billion' : presents >= 1e6 ? Math.round(presents / 1e6) + ' million' : Math.round(presents).toString();
+  const pres = presents >= 1e9 ? t('{n} billion', { n: (presents / 1e9).toFixed(2) }) : presents >= 1e6 ? t('{n} million', { n: Math.round(presents / 1e6) }) : Math.round(presents).toString();
   const homeIn = santa.home_epoch - now;
-  const homeText = homeIn > 0 ? `arrives ${clockStr(santa.home_epoch)}` : `came by at ${clockStr(santa.home_epoch)}`;
-  const homeSub = homeIn > 0 ? (homeIn < 3600 ? `in ${Math.max(1, Math.round(homeIn / 60))} min` : `in ${Math.floor(homeIn / 3600)} h ${Math.round(homeIn % 3600 / 60)} min`) : 'the presents are under the tree';
+  const homeText = homeIn > 0 ? t('arrives {time}', { time: clockStr(santa.home_epoch) }) : t('came by at {time}', { time: clockStr(santa.home_epoch) });
+  const homeSub = homeIn > 0 ? (homeIn < 3600 ? t('in {min} min', { min: Math.max(1, Math.round(homeIn / 60)) }) : t('in {h} h {min} min', { h: Math.floor(homeIn / 3600), min: Math.round(homeIn % 3600 / 60) })) : t('the presents are under the tree');
   return `<div class="santa"><div class="world">${svg}</div>
-    <div class="bar"><div class="ico">${ICON.sleigh}</div><div class="txt"><div class="big">${over}</div><div class="sub">${nextText} · ${pres} presents delivered</div></div>
+    <div class="bar"><div class="ico">${ICON.sleigh}</div><div class="txt"><div class="big">${over}</div><div class="sub">${nextText} · ${t('{n} presents delivered', { n: pres })}</div></div>
     <div class="home"><div class="big">${esc(santa.home_label)}: ${homeText}</div><div class="sub">${homeSub}</div></div></div></div>`;
 }
 // Sky cards: a picture (or the satellite icon), a name, when, and where to look.
@@ -796,17 +808,17 @@ function bodyPicture(name, az, alt, image) {
 // The pass entry (rise, peak, set) for a satellite, for the sky map.
 function passFor(name) { return ((lastSat || {}).next || []).filter(x => x.name === name)[0]; }
 function satTap(n, live, passKnown) {
-  const sub = live ? `overhead now, look ${n.dir}, ${n.alt}° up` : `${n.date_label || ''} ${n.start || ''} to ${n.end || ''}`.trim();
+  const sub = live ? t('overhead now, look {dir}, {alt}° up', { dir: n.dir, alt: n.alt }) : t('{date} {start} to {end}', { date: n.date_label || '', start: n.start || '', end: n.end || '' }).trim();
   // The sheet shows the same all-sky map as the tile (where it rises, peaks
   // and sets, and where it is now during a pass) beside the spacecraft's picture.
   const pass = passKnown || (live ? passFor(n.name) : n);
   const img = n.image ? `<img src="${esc(n.image)}" alt="">` : '';
   const map = (pass || live) ? `<div class="m-map${img ? ' two' : ''}">${skyMapSvg(pass, live ? n : null)}${img}</div>` : '';
-  return tap('sat:' + n.name + ':' + (n.start || 'live'), { title: n.name, sub: sub, kind: 'Satellite pass', svg: map, photo: map ? null : n.image, wide: !!(map && img), rows: n.details || [] });
+  return tap('sat:' + n.name + ':' + (n.start || 'live'), { title: n.name, sub: sub, kind: t('Satellite pass'), svg: map, photo: map ? null : n.image, wide: !!(map && img), rows: n.details || [] });
 }
 function passCard(n, live) {
-  if (live) return skyCard(live.image, live.name, 'overhead now', `look ${live.dir}, ${live.alt}° up`, 'live', null, satTap(live, true));
-  return skyCard(n.image, n.name, `${n.date_label} ${n.start}`, `${n.start_dir} to ${n.end_dir}, ${n.max_alt}° up`, null, null, satTap(n));
+  if (live) return skyCard(live.image, live.name, t('overhead now'), t('look {dir}, {alt}° up', { dir: live.dir, alt: live.alt }), 'live', null, satTap(live, true));
+  return skyCard(n.image, n.name, `${n.date_label} ${n.start}`, t('{from} to {to}, {alt}° up', { from: n.start_dir, to: n.end_dir, alt: n.max_alt }), null, null, satTap(n));
 }
 // A satellite pass as an event tile: live, or starting within 10 minutes.
 function satTileHtml(sat) {
@@ -818,12 +830,12 @@ function satTileHtml(sat) {
   if (!live && !soon) return '';
   const pass = live ? (sat.next || []).filter(n => n.name === live.name)[0] : next;
   const title = live ? live.name : next.name;
-  const phase = live ? `Overhead now: look ${esc(live.dir)}, ${live.alt}° up` : `Rises in ${Math.max(1, Math.round(startIn / 60))} min in the ${esc(next.start_dir)}`;
-  const detail = pass ? `${esc(pass.start)} to ${esc(pass.end)} · peaks ${pass.max_alt}° in the ${esc(pass.max_dir)} · sets ${esc(pass.end_dir)}` : '';
+  const phase = live ? t('Overhead now: look {dir}, {alt}° up', { dir: esc(live.dir), alt: live.alt }) : t('Rises in {min} min in the {dir}', { min: Math.max(1, Math.round(startIn / 60)), dir: esc(next.start_dir) });
+  const detail = pass ? t('{start} to {end} · peaks {alt}° in the {dir} · sets {setdir}', { start: esc(pass.start), end: esc(pass.end), alt: pass.max_alt, dir: esc(pass.max_dir), setdir: esc(pass.end_dir) }) : '';
   return `<div class="tile sat"${satTap(live || next, !!live, pass)}><div class="inner row-forced"><div class="photo-wrap">${skyMapSvg(pass, live)}</div>
-    <div class="text"><div class="title long">${esc(title)}</div><div class="sub">Satellite pass</div><div class="detail">${detail}</div>
+    <div class="text"><div class="title long">${esc(title)}</div><div class="sub">${t('Satellite pass')}</div><div class="detail">${detail}</div>
     <div class="body"><div class="phase ${live ? 'arrival' : 'departure'}">${phase}</div>
-    <div class="stats"><span>${live ? 'bright, moves steadily, no blinking lights' : 'a steady bright point moving across the sky'}</span></div></div></div></div></div>`;
+    <div class="stats"><span>${live ? t('bright, moves steadily, no blinking lights') : t('a steady bright point moving across the sky')}</span></div></div></div></div></div>`;
 }
 // Today's temperature across the day, with the current point, high and low,
 // and faint bars where rain is likely. Same quiet style as the sun arc.
@@ -845,7 +857,7 @@ function tempGraphSvg(w) {
     return out;
   }).join('');
   const wettest = amounts.indexOf(Math.max.apply(null, amounts));
-  const rainLabel = amounts[wettest] ? `<text x="${Math.min(Math.max(x(h[wettest][0]), pad + 10), W - pad - 10).toFixed(1)}" y="${top - 4}" font-size="6.5" fill="#7fc4ff" text-anchor="middle">${amounts[wettest]}${w.unit === '°F' ? ' in' : ' mm'}</text>` : '';
+  const rainLabel = amounts[wettest] ? `<text x="${Math.min(Math.max(x(h[wettest][0]), pad + 10), W - pad - 10).toFixed(1)}" y="${top - 4}" font-size="6.5" fill="#7fc4ff" text-anchor="middle">${w.unit === '°F' ? t('{n} in', { n: amounts[wettest] }) : t('{n} mm', { n: amounts[wettest] })}</text>` : '';
   const d = h.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
   const iHi = temps.indexOf(Math.max.apply(null, temps)), iLo = temps.indexOf(Math.min.apply(null, temps));
   const label = (i, above) => {
@@ -862,9 +874,9 @@ function tempGraphSvg(w) {
   return `<svg class="sunarc" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, Helvetica, sans-serif">
     <line x1="${pad}" y1="${bottom}" x2="${W - pad}" y2="${bottom}" stroke="#333" stroke-width="1"/>${bars}
     <path d="${d}" stroke="#777" stroke-width="1.5" fill="none"/>${label(iHi, true)}${iLo !== iHi ? label(iLo, false) : ''}${marker}${rainLabel}
-    <text x="${pad}" y="${H - 1}" font-size="6" fill="#555">12am</text><text x="${(W / 2).toFixed(1)}" y="${H - 1}" font-size="6" fill="#555" text-anchor="middle">noon</text><text x="${W - pad}" y="${H - 1}" font-size="6" fill="#555" text-anchor="end">12am</text></svg>`;
+    <text x="${pad}" y="${H - 1}" font-size="6" fill="#555">${t('12am')}</text><text x="${(W / 2).toFixed(1)}" y="${H - 1}" font-size="6" fill="#555" text-anchor="middle">${t('noon')}</text><text x="${W - pad}" y="${H - 1}" font-size="6" fill="#555" text-anchor="end">${t('12am')}</text></svg>`;
 }
-const hm = secs => { const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60); return h ? `${h}h ${m}m` : `${m}m`; };
+const hm = secs => { const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60); return h ? t('{h}h {m}m', { h: h, m: m }) : t('{m}m', { m: m }); };
 // Minutes past midnight now, in the board's time zone.
 function nowMinutes() {
   const d = new Date();
@@ -891,43 +903,49 @@ function timelineItems(e) {
   // Each countdown keeps its epoch when the server sends one (the tick counts
   // from it) and falls back to the server's minute count when it does not.
   for (const a of (nu.aircraft || [])) items.push({ kind: 'aircraft', min: itemMin(a.eta_epoch, 'round', 1, a.eta_min), epoch: a.eta_epoch, rnd: 'round', floor: 1, icon: ICON.plane, t1: `${esc(a.title)} ${esc(a.subtitle || a.type)}`,
-    t2: `${esc(a.type)} · ${a.alt.toLocaleString()} ft · ${esc(a.dir)} ${a.dst} nm${a.descending ? ' · descending' : ''}`,
-    tap: tap('nua:' + a.hex, { title: a.title, sub: a.subtitle || a.type, kind: 'Aircraft heading this way', photo: a.photo, rows: a.details || [] }) });
-  for (const t of (nu.trains || [])) items.push({ kind: 'train', min: itemMin(t.due_epoch, 'floor', 0, t.in_min), epoch: t.due_epoch, rnd: 'floor', at: t.due, icon: ICON.train, t1: esc(t.symbol),
-    t2: `<span class="r">${esc(t.origin)} > ${esc(t.destination)}</span>`,
-    tap: tap('nut:' + t.symbol, { title: t.symbol, sub: `${t.origin} > ${t.destination}`, kind: 'Train due', photo: t.photo, rows: t.details || [] }) });
+    t2: a.descending ? t('{type} · {alt} ft · {dir} {dst} nm · descending', { type: esc(a.type), alt: a.alt.toLocaleString(), dir: esc(a.dir), dst: a.dst })
+      : t('{type} · {alt} ft · {dir} {dst} nm', { type: esc(a.type), alt: a.alt.toLocaleString(), dir: esc(a.dir), dst: a.dst }),
+    tap: tap('nua:' + a.hex, { title: a.title, sub: a.subtitle || a.type, kind: t('Aircraft heading this way'), photo: a.photo, rows: a.details || [] }) });
+  for (const tr of (nu.trains || [])) items.push({ kind: 'train', min: itemMin(tr.due_epoch, 'floor', 0, tr.in_min), epoch: tr.due_epoch, rnd: 'floor', at: tr.due, icon: ICON.train, t1: esc(tr.symbol),
+    t2: `<span class="r">${esc(tr.origin)} > ${esc(tr.destination)}</span>`,
+    tap: tap('nut:' + tr.symbol, { title: tr.symbol, sub: `${tr.origin} > ${tr.destination}`, kind: t('Train due'), photo: tr.photo, rows: tr.details || [] }) });
   // Satellites: any pass in progress first, as "now", then every upcoming
   // pass the server knows about (the column shows as many as fit).
   const sat = e.satellites || {}, live = (sat.live || []).filter(l => l.visible);
-  for (const l of live) items.push({ min: 0, now: true, icon: ICON.sat, t1: `${esc(l.name)} overhead`, t2: `look ${esc(l.dir)}, ${l.alt}° up · a steady moving point`, tap: satTap(l, true) });
+  for (const l of live) items.push({ min: 0, now: true, icon: ICON.sat, t1: t('{name} overhead', { name: esc(l.name) }), t2: t('look {dir}, {alt}° up · a steady moving point', { dir: esc(l.dir), alt: l.alt }), tap: satTap(l, true) });
   for (const n of (sat.next || []).filter(n => !live.some(l => l.name === n.name))) items.push({ min: itemMin(n.start_epoch, 'round', 0, Math.round(n.start_in_s / 60)), epoch: n.start_epoch, at: n.start, icon: ICON.sat,
-    t1: `${esc(n.name)} pass`, t2: `${esc(n.start_dir)} to ${esc(n.end_dir)} · ${n.max_alt}° up`, tap: satTap(n) });
+    t1: t('{name} pass', { name: esc(n.name) }), t2: t('{from} to {to} · {alt}° up', { from: esc(n.start_dir), to: esc(n.end_dir), alt: n.max_alt }), tap: satTap(n) });
   if (sun.next_event) {
     const ev = sun.next_event, sunset = ev.name === 'sunset';
-    items.push({ min: itemMin(ev.at_epoch, 'round', 0, Math.round(ev.in_s / 60)), epoch: ev.at_epoch, at: ev.at, icon: sunset ? ICON.sunset : ICON.sunrise, t1: sunset ? 'Sunset' : 'Sunrise',
-      t2: sunset ? (sun.civil_dusk ? `light until ${esc(sun.civil_dusk)}` : '') : (sun.civil_dawn ? `first light ${esc(sun.civil_dawn)}` : ''), tap: sunTap(e) });
+    items.push({ min: itemMin(ev.at_epoch, 'round', 0, Math.round(ev.in_s / 60)), epoch: ev.at_epoch, at: ev.at, icon: sunset ? ICON.sunset : ICON.sunrise, t1: sunset ? t('Sunset') : t('Sunrise'),
+      t2: sunset ? (sun.civil_dusk ? t('light until {time}', { time: esc(sun.civil_dusk) }) : '') : (sun.civil_dawn ? t('first light {time}', { time: esc(sun.civil_dawn) }) : ''), tap: sunTap(e) });
   }
   const moonAt = mo.is_up ? mo.moonset : mo.moonrise, moonMin = minutesUntil(moonAt);
-  if (moonMin !== null) items.push({ min: moonMin, at: moonAt, icon: moonSvg(w.moon_lit || 0, w.moon_waxing), t1: mo.is_up ? 'Moonset' : 'Moonrise',
-    t2: `${w.moon_lit != null ? w.moon_lit + '% lit' : ''}${mo.is_up && mo.dir ? ' · now ' + esc(mo.dir) + ' ' + mo.alt + '°' : ''}`, tap: moonTap(e) });
+  if (moonMin !== null) {
+    // How lit it is, where it is now (while up), both, or neither.
+    const lit = w.moon_lit != null, placed = mo.is_up && mo.dir;
+    const moonT2 = lit && placed ? t('{lit}% lit · now {dir} {alt}°', { lit: w.moon_lit, dir: esc(mo.dir), alt: mo.alt })
+      : lit ? t('{lit}% lit', { lit: w.moon_lit }) : placed ? t('now {dir} {alt}°', { dir: esc(mo.dir), alt: mo.alt }) : '';
+    items.push({ min: moonMin, at: moonAt, icon: moonSvg(w.moon_lit || 0, w.moon_waxing), t1: mo.is_up ? t('Moonset') : t('Moonrise'), t2: moonT2, tap: moonTap(e) });
+  }
   for (const x of (e.sky_events || []).filter(x => x.days === 0)) {
-    const t = /(\d{1,2}:\d{2}[ap]m)/i.exec(x.when || ''), at = t ? t[1] : null;
+    const tm = /(\d{1,2}:\d{2}[ap]m)/i.exec(x.when || ''), at = tm ? tm[1] : null;
     const min = at ? minutesUntil(at) : (sun.is_up && sun.next_event ? Math.round(sunIn(sun) / 60) : 0);
     items.push({ min: min, at: at, icon: ICON[x.icon] || ICON.meteor, t1: esc(x.name), t2: esc(x.when + (x.detail ? ' · ' + x.detail : '')), tap: eventTap(x) });
   }
   if (e.santa && e.santa.stops && serverNow() < e.santa.home_epoch + 600 && serverNow() > e.santa.start_epoch - 36 * 3600) {
     const at = e.santa.home_epoch, now = serverNow();
     items.push({ kind: 'santa', now: now >= at, min: now >= at ? 0 : minutesFrom(at, 'round', 1), at: clockStr(at), epoch: at, rnd: 'round', floor: 1, icon: ICON.sleigh,
-      t1: 'Santa arrives', t2: now < e.santa.start_epoch ? 'leaves the North Pole at ' + esc(clockStr(e.santa.start_epoch)) : 'on his way around the world',
-      tap: tap('santa', { title: 'Santa', sub: 'arrives ' + clockStr(at), kind: 'Christmas Eve', icon: 'sleigh',
-        rows: [['Arrives here', clockStr(at)], ['Leaves the North Pole', clockStr(e.santa.start_epoch)], ['Back at the Pole', clockStr(e.santa.end_epoch)], ['Stops on the route', String(e.santa.stops.length - 2)], ['Route', 'worked out on this board: westward from the date line, each place at its own midnight']] }) });
+      t1: t('Santa arrives'), t2: now < e.santa.start_epoch ? t('leaves the North Pole at {time}', { time: esc(clockStr(e.santa.start_epoch)) }) : t('on his way around the world'),
+      tap: tap('santa', { title: t('Santa'), sub: t('arrives {time}', { time: clockStr(at) }), kind: t('Christmas Eve'), icon: 'sleigh',
+        rows: [[t('Arrives here'), clockStr(at)], [t('Leaves the North Pole'), clockStr(e.santa.start_epoch)], [t('Back at the Pole'), clockStr(e.santa.end_epoch)], [t('Stops on the route'), String(e.santa.stops.length - 2)], [t('Route'), t('worked out on this board: westward from the date line, each place at its own midnight')]] }) });
   }
   for (const u of (e.upcoming || [])) {
     if (typeof u.at_epoch !== 'number') continue;
     const endAt = u.end_epoch || (u.at_epoch + 600), now = serverNow();
     if (endAt < now) continue;
     const on = u.at_epoch <= now && now <= endAt;
-    const label = u.kind_label || (u.kind ? u.kind.charAt(0).toUpperCase() + u.kind.slice(1) : 'Event');
+    const label = u.kind_label || (u.kind ? u.kind.charAt(0).toUpperCase() + u.kind.slice(1) : t('Event'));
     items.push({ kind: u.kind, strip: !!u.strip, now: on, min: on ? 0 : minutesFrom(u.at_epoch, 'round', 1), at: clockStr(u.at_epoch), epoch: u.at_epoch, rnd: 'round', floor: 1,
       icon: ICON[u.icon] || ICON.sat, t1: esc(u.title), t2: esc(u.sub || ''),
       tap: tap('up:' + u.key, { title: u.title, sub: u.sub, kind: label, photo: u.image, icon: u.icon, rows: u.details || [] }) });
@@ -946,34 +964,36 @@ function clockStr(epoch) {
 // Seconds to the next sunrise or sunset, from its epoch when the server sends one.
 const sunIn = sun => Math.max(0, secsUntil(sun.next_event.at_epoch, sun.next_event.in_s));
 function sunTap(e) {
-  const sun = e.sun || {};
-  return tap('sun', { title: 'Sun and Moon', sub: sun.is_up ? `sun ${sun.dir} ${sun.alt}° up` : (sun.next_event ? `${sun.next_event.name} at ${sun.next_event.at}` : ''), kind: 'Today', icon: 'sun', rows: (e.details || {}).sun || [] });
+  const sun = e.sun || {}, ev = sun.next_event;
+  const sub = sun.is_up ? t('sun {dir} {alt}° up', { dir: sun.dir, alt: sun.alt })
+    : (ev ? (ev.name === 'sunset' ? t('sunset at {time}', { time: ev.at }) : t('sunrise at {time}', { time: ev.at })) : '');
+  return tap('sun', { title: t('Sun and Moon'), sub: sub, kind: t('Today'), icon: 'sun', rows: (e.details || {}).sun || [] });
 }
 function moonTap(e) {
   const w = e.weather || {}, mo = (e.sun || {}).moon || {};
   // The chart follows the sky section (by day that is tonight at 9pm, like the Moon's card), not the Moon's place this minute.
   const s = lastSky || {};
-  const pic = s.moon_up ? bodyPicture('Moon', s.moon_az, s.moon_alt, s.moon_image) : { photo: s.moon_image };
-  return tap('moon', Object.assign({ title: 'The Moon', sub: mo.is_up ? `up now, ${mo.dir} ${mo.alt}°` : (mo.moonrise ? `rises ${mo.moonrise}` : ''), kind: 'Tonight', rows: (e.details || {}).moon || [] }, pic));
+  const pic = s.moon_up ? bodyPicture(t('Moon'), s.moon_az, s.moon_alt, s.moon_image) : { photo: s.moon_image };
+  return tap('moon', Object.assign({ title: t('The Moon'), sub: mo.is_up ? t('up now, {dir} {alt}°', { dir: mo.dir, alt: mo.alt }) : (mo.moonrise ? t('rises {time}', { time: mo.moonrise }) : ''), kind: t('Tonight'), rows: (e.details || {}).moon || [] }, pic));
 }
 function eventTap(x) {
-  return tap('skyevent:' + x.name + ':' + x.date, { title: x.name, sub: x.when, kind: 'Sky event', icon: x.icon, rows: x.details || [] });
+  return tap('skyevent:' + x.name + ':' + x.date, { title: x.name, sub: x.when, kind: t('Sky event'), icon: x.icon, rows: x.details || [] });
 }
 function etaHtml(i) {
-  if (i.now) return `<span class="time">now</span>`;
-  if (i.min < 100 || !i.at) return `${i.min}<small>min</small>`;
+  if (i.now) return `<span class="time">${t('now')}</span>`;
+  if (i.min < 100 || !i.at) return `${i.min}<small>${t('min')}</small>`;
   const m = /^(\d{1,2}:\d{2})\s*([ap]m)$/i.exec(i.at.trim());
-  return m ? `<span class="time">${m[1]}<small>${m[2].toLowerCase()}</small></span>` : `${i.min}<small>min</small>`;
+  return m ? `<span class="time">${m[1]}<small>${m[2].toLowerCase()}</small></span>` : `${i.min}<small>${t('min')}</small>`;
 }
 function nextUpHtml(n) {
   n = n || {};
   const items = n.items || [];
   const rows = items.length ? items.map(i => `<div class="nu"${i.tap || ''}${nuAttrs(i)}><span class="ico">${i.icon}</span><div class="eta">${etaHtml(i)}</div>
-    <div class="txt"><div class="t1">${i.t1}</div><div class="t2">${i.t2}</div></div></div>`).join('') : '<div class="none">Nothing coming up</div>';
+    <div class="txt"><div class="t1">${i.t1}</div><div class="t2">${i.t2}</div></div></div>`).join('') : `<div class="none">${t('Nothing coming up')}</div>`;
   const cons = (n.overhead || []).filter(c => c.image).slice(0, 3).map(c => `<div class="nu con"${conTap(c)}><img src="${esc(c.image)}?${Math.floor(Date.now() / 60000)}" alt="">
-    <div class="txt"><div class="t1">${esc(c.name)}</div><div class="t2">look ${esc(c.where || '')}</div></div></div>`).join('');
-  const conBlock = cons ? `<h2 class="later">Overhead</h2>${cons}` : '';
-  return `<div class="nextup"><h2>Next up</h2>${rows}${conBlock}</div>`;
+    <div class="txt"><div class="t1">${esc(c.name)}</div><div class="t2">${t('look {where}', { where: esc(c.where || '') })}</div></div></div>`).join('');
+  const conBlock = cons ? `<h2 class="later">${t('Overhead')}</h2>${cons}` : '';
+  return `<div class="nextup"><h2>${t('Next up')}</h2>${rows}${conBlock}</div>`;
 }
 
 let lastSky = null;
@@ -981,16 +1001,19 @@ let lastSat = null;   // the latest satellites section, for the pass path on a t
 function env(e) {
   const w = e.weather, s = e.sky;
   const panelTap = (sel, attr) => { const el = document.querySelector(sel); if (el) el.setAttribute('data-tap', /data-tap="([^"]*)"/.exec(attr)[1]); };
-  if (w) panelTap('.panel.weather', tap('weather', { title: `${w.temp}${w.unit}, ${w.text}`, sub: `feels like ${w.feels}${w.unit} · ${w.humidity}% humidity · wind ${w.wind} ${w.wind_unit} ${w.wind_dir}`, kind: 'Weather, the week ahead', svg: wxIcon(w.code, w.is_day), body: weekBodyHtml(w), rows: (e.details || {}).weather || [] }));
+  if (w) panelTap('.panel.weather', tap('weather', { title: `${w.temp}${w.unit}, ${w.text}`, sub: t('feels like {feels}{unit} · {humidity}% humidity · wind {wind} {windunit} {dir}', { feels: w.feels, unit: w.unit, humidity: w.humidity, wind: w.wind, windunit: w.wind_unit, dir: w.wind_dir }), kind: t('Weather, the week ahead'), svg: wxIcon(w.code, w.is_day), body: weekBodyHtml(w), rows: (e.details || {}).weather || [] }));
   panelTap('.panel.now', sunTap(e));
   try { if (e.timezone) { new Intl.DateTimeFormat('en-US', { timeZone: e.timezone }); timeZone = e.timezone; } } catch (_) {}
   setClockColor(w, s);
+  // The panel headings in the markup are the first paint; the pack re-words them here.
+  setHtml('f-now-h', esc(t('Now')));
+  setHtml('f-wx-h', `${esc(t('Weather'))}<span class="more">${esc(t('week ahead'))} &rsaquo;</span>`);
   if (w) {
-    // Current conditions as icon + coloured temperature, then today's high, low and rain chance.
+    // Current conditions as icon + colored temperature, then today's high, low and rain chance.
     const today = w.days[0] || {};
     setHtml('f-temp', `<span class="ico big" title="${esc(w.text)}">${wxIcon(w.code, w.is_day)}</span><span style="color:${tempColor(w.temp, w.unit)}">${w.temp}${w.unit}</span>`);
     setHtml('f-cond', `<div class="chips flow">` +
-      `<span class="chip"><span class="lbl">feels</span>${tc(w.feels, w.unit)}${esc(w.unit)}</span>` +
+      `<span class="chip"><span class="lbl">${t('feels')}</span>${tc(w.feels, w.unit)}${esc(w.unit)}</span>` +
       `<span class="chip"><span class="ico">${windSvg(w.wind_deg)}</span>${w.wind} ${esc(w.wind_unit)} ${esc(w.wind_dir)}</span>` +
       `<span class="chip"><span class="ico">${ICON.humidity}</span>${w.humidity}%</span>` +
       (today.hi != null ? `<span class="chip"><span class="ico">${wxIcon(today.code, true)}</span>${tc(today.hi, w.unit)} / ${tc(today.lo, w.unit)}</span>` : '') +
@@ -1000,11 +1023,14 @@ function env(e) {
       `<span class="chip"><span class="ico">${ICON.sunset}</span>${esc(w.sunset)}</span>` +
       `<span class="chip"><span class="ico">${moonSvg(w.moon_lit, w.moon_waxing)}</span>${w.moon_lit}%</span>`);
     // Extras: warnings first, then rain soon, UV by day, air quality.
-    const alerts = (w.alerts || []).map(a => `<div class="alert"><b>${esc(a.event)}</b>${a.ends ? ' until ' + esc(a.ends) : ''}</div>`).join('');
+    const alerts = (w.alerts || []).map(a => {
+      const event = `<b>${esc(a.event)}</b>`;
+      return `<div class="alert">${a.ends ? t('{event} until {time}', { event: event, time: esc(a.ends) }) : event}</div>`;
+    }).join('');
     const xs = [];
     if (w.rain_soon) xs.push(`<span class="chip ${w.rain_soon.state === 'dry' ? 'dry' : 'rain'}"><span class="ico">${w.rain_soon.snow ? ICON.snow : ICON.rain}</span>${esc(w.rain_soon.text)}</span>`);
-    if (w.is_day && w.uv != null) xs.push(`<span class="chip"><span class="ico">${ICON.sun}</span>UV ${w.uv}${w.uv_max != null ? ' / ' + w.uv_max : ''}</span>`);
-    if (w.air) xs.push(`<span class="chip" style="color:${esc(w.air.color)}" title="${esc(w.air.category)}">AQI ${w.air.aqi}</span>`);
+    if (w.is_day && w.uv != null) xs.push(`<span class="chip"><span class="ico">${ICON.sun}</span>${w.uv_max != null ? t('UV {uv} / {max}', { uv: w.uv, max: w.uv_max }) : t('UV {uv}', { uv: w.uv })}</span>`);
+    if (w.air) xs.push(`<span class="chip" style="color:${esc(w.air.color)}" title="${esc(w.air.category)}">${t('AQI {aqi}', { aqi: w.air.aqi })}</span>`);
     setHtml('f-alert', alerts);
     setHtml('f-detail', xs.length ? `<div class="chips flow">${xs.join('')}</div>` : '');
     setHtml('f-graph', tempGraphSvg(w));
@@ -1012,37 +1038,37 @@ function env(e) {
   if (s) {
     lastSky = s;
     const bodies = s.planets.map(p => ({ name: p.name, image: p.image, where: `${p.dir} ${p.alt}°`,
-      tap: tap('planet:' + p.name, Object.assign({ title: p.name, sub: `${p.dir} ${p.alt}° up${s.daytime ? ' tonight' : ''}`, kind: 'Planet', rows: p.details || [] }, bodyPicture(p.name, p.az, p.alt, p.image))) }));
-    if (s.moon_up) bodies.push({ name: 'Moon', image: s.moon_image, where: `${s.moon_dir} ${s.moon_alt}°, ${Math.round(s.moon_phase)}% lit`, tap: moonTap(e) });
+      tap: tap('planet:' + p.name, Object.assign({ title: p.name, sub: s.daytime ? t('{dir} {alt}° up tonight', { dir: p.dir, alt: p.alt }) : t('{dir} {alt}° up', { dir: p.dir, alt: p.alt }), kind: t('Planet'), rows: p.details || [] }, bodyPicture(p.name, p.az, p.alt, p.image))) }));
+    if (s.moon_up) bodies.push({ name: t('Moon'), image: s.moon_image, where: t('{dir} {alt}°, {lit}% lit', { dir: s.moon_dir, alt: s.moon_alt, lit: Math.round(s.moon_phase) }), tap: moonTap(e) });
     const cards = bodies.length ? bodies.map(b => `<div class="body-card">${b.image ? `<img src="${esc(b.image)}" alt="">` : ''}
-        <div class="n">${esc(b.name)}</div><div class="w">${esc(b.where)}</div></div>`).join('') : '<div class="line">No planets up</div>';
+        <div class="n">${esc(b.name)}</div><div class="w">${esc(b.where)}</div></div>`).join('') : `<div class="line">${t('No planets up')}</div>`;
     const sun = e.sun, sat = e.satellites;
     // The sun's arc lives with sunrise and sunset in the Now panel.
     if (sun) {
       const mo = sun.moon || {};
       const xs = [];
       if (sun.is_up) xs.push(`<span class="chip"><span class="ico">${ICON.sun}</span>${esc(sun.dir)} ${sun.alt}°</span>`);
-      xs.push(`<span class="chip"><span class="ico">${ICON.daylight}</span>${sun.is_up ? hm(sun.daylight_left_s) + ' left' : (sun.next_event ? 'rise in ' + hm(sunIn(sun)) : '')}</span>`);
+      xs.push(`<span class="chip"><span class="ico">${ICON.daylight}</span>${sun.is_up ? t('{time} left', { time: hm(sun.daylight_left_s) }) : (sun.next_event ? t('rise in {time}', { time: hm(sunIn(sun)) }) : '')}</span>`);
       const mi = w ? moonSvg(w.moon_lit, w.moon_waxing) : ICON.moon;
-      if (mo.is_up) xs.push(`<span class="chip"><span class="ico">${mi}</span>${esc(mo.dir)} ${mo.alt}°${mo.moonset ? ' · sets ' + esc(mo.moonset) : ''}</span>`);
-      else if (mo.moonrise) xs.push(`<span class="chip"><span class="ico">${mi}</span>rises ${esc(mo.moonrise)}</span>`);
+      if (mo.is_up) xs.push(`<span class="chip"><span class="ico">${mi}</span>${mo.moonset ? t('{dir} {alt}° · sets {time}', { dir: esc(mo.dir), alt: mo.alt, time: esc(mo.moonset) }) : `${esc(mo.dir)} ${mo.alt}°`}</span>`);
+      else if (mo.moonrise) xs.push(`<span class="chip"><span class="ico">${mi}</span>${t('rises {time}', { time: esc(mo.moonrise) })}</span>`);
       setHtml('f-arc', sunArcSvg(sun, w ? { lit: w.moon_lit, waxing: w.moon_waxing } : null) + `<div class="small"><div class="chips flow">${xs.join('')}</div></div>`);
     }
     // By day the panel is the latest bird reports nearby (the night sky is not
     // much use at noon); after dark it is the sky.
     const p3 = e.panel3 || 'birds_day_sky_night';
-    // Birds and the rest, already mixed and ordered by the server (board/nature.py: the favourite kind and the cap on the others).
+    // Birds and the rest, already mixed and ordered by the server (board/nature.py: the favorite kind and the cap on the others).
     const sightings = e.nature || [];
     const birdsByDay = (p3 === 'birds' || (p3 === 'birds_day_sky_night' && sun && sun.is_up)) && sightings.length;
-    setHtml('f-sky-h', birdsByDay ? (sightings.some(x => x.kind && x.kind !== 'bird') ? 'Nature nearby' : 'Birds nearby') : 'Sky');
+    setHtml('f-sky-h', esc(birdsByDay ? (sightings.some(x => x.kind && x.kind !== 'bird') ? t('Nature nearby') : t('Birds nearby')) : t('Sky')));
     if (birdsByDay) {
-      const cards = sightings.slice(0, 6).map(b => skyCard(b.photo, b.title, String(b.phase || '').replace(/^Seen /, '').split(',')[0], b.where || '', 'bird', b.kind === 'bird' ? 'bird' : 'leaf',
-        tap((b.kind === 'bird' ? 'tile:' : 'nat:') + b.key, { title: b.title, sub: b.subtitle, kind: b.kind === 'bird' ? 'Bird sighting' : (b.kind_label || 'Sighting'), photo: b.photo, rows: b.details || [] })));
+      const cards = sightings.slice(0, 6).map(b => skyCard(b.photo, b.title, (b.when || String(b.phase || '').replace(/^Seen /, '')).split(',')[0], b.where || '', 'bird', b.kind === 'bird' ? 'bird' : 'leaf',
+        tap((b.kind === 'bird' ? 'tile:' : 'nat:') + b.key, { title: b.title, sub: b.subtitle, kind: b.kind === 'bird' ? t('Bird sighting') : (b.kind_label || t('Sighting')), photo: b.photo, rows: b.details || [] })));
       setHtml('f-sky', `<div class="bodies">${cards.join('')}</div>`);
       return;
     }
     // Sky panel: planets (now, or tonight by day) and the next passes, all as cards.
-    const dayLabel = (sun && sun.is_up) ? 'tonight' : '';
+    const dayLabel = (sun && sun.is_up) ? t('tonight') : '';
     // At most six cards (two rows of three): sky events within two days first,
     // then planets, then passes, then further-off events if there is room.
     const evs = (e.sky_events || []);
@@ -1171,7 +1197,7 @@ function offline() {
   board.classList.toggle('offline', gone);
   if (!gone) { offlineSince = null; return; }
   if (offlineSince === null) offlineSince = PREVIEW === 'offline' ? Date.now() - 60000 : lastOk;
-  $('f-offline').textContent = 'board offline since ' + new Date(offlineSince).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  $('f-offline').textContent = t('board offline since {time}', { time: new Date(offlineSince).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });
 }
 // A restarted server usually means new code. Do not navigate-reload: on an
 // iPad home-screen app a reload that lands mid-restart leaves a blank page
@@ -1247,7 +1273,7 @@ function openStream() {
   src.addEventListener('state', ev => { onMessage(); takeState(JSON.parse(ev.data)); });
   // Sections: top-level keys, and the env section one key at a time ("env.sun"
   // changes every second and is tiny; "env.weather" is large and rare).
-  const ENV_KEYS = ['weather', 'sky', 'sun', 'satellites', 'flow', 'sky_events', 'next_up', 'last', 'units', 'timezone', 'idle', 'panel3', 'mentions', 'details', 'upcoming', 'nature', 'receivers', 'map', 'santa'];
+  const ENV_KEYS = ['weather', 'sky', 'sun', 'satellites', 'flow', 'sky_events', 'next_up', 'last', 'units', 'timezone', 'idle', 'panel3', 'mentions', 'details', 'upcoming', 'nature', 'receivers', 'map', 'santa', 'lang'];
   const names = ['tiles', 'env', 'events', 'idle', 'server_started', 'env.other'].concat(ENV_KEYS.map(k => 'env.' + k));
   for (const name of names) src.addEventListener(name, ev => {
     onMessage();
@@ -1325,11 +1351,11 @@ function render(s) {
     // to see: high fliers, and when two tiles cover the next-up column, the
     // aircraft and trains due (never the sun, moon or satellites: those are
     // already on screen in the top strip).
-    const strip = (e.mentions || []).map(m => `<span class="m"${tap('tile:' + m.key, { title: m.title, sub: m.subtitle, kind: 'High flier', rows: m.details || [] })}><span class="ico plane">${ICON.plane}</span><b>${esc(m.title)}</b> ${esc(m.subtitle)}` +
+    const strip = (e.mentions || []).map(m => `<span class="m"${tap('tile:' + m.key, { title: m.title, sub: m.subtitle, kind: t('High flier'), rows: m.details || [] })}><span class="ico plane">${ICON.plane}</span><b>${esc(m.title)}</b> ${esc(m.subtitle)}` +
       `${m.detail ? ' · ' + esc(m.detail) : ''}${m.route_known ? ` · <span class="r">${esc(m.route)}</span>` : ''} · ${esc(m.stats)}</span>`);
     const coming = timeline.filter(i => i.kind === 'aircraft' || i.kind === 'train' || i.strip);
     if (shown.length >= 2 && coming.length) {
-      strip.unshift(`<span class="m"><span class="lbl">Next up</span>${coming.slice(0, 3).map(i =>
+      strip.unshift(`<span class="m"><span class="lbl">${t('Next up')}</span>${coming.slice(0, 3).map(i =>
         `<span class="m"${i.tap || ''}><span class="ico plane">${i.icon}</span><b>${i.t1}</b> <span class="when"${nuAttrs(i)}>${esc(whenText(i))}</span>${i.t2 ? ' · ' + i.t2 : ''}</span>`).join('')}</span>`);
     }
     $('mentions').classList.toggle('on', strip.length > 0);
@@ -1385,7 +1411,7 @@ function showModal(id, refresh) {
   const limit = rowsEl.getBoundingClientRect().bottom + 0.5;
   const over = () => colEls.some(c => c.lastElementChild && c.lastElementChild.getBoundingClientRect().bottom > limit);
   for (let i = 0; i < 20 && over(); i++) { r *= 0.94; rowsEl.style.setProperty('--r', r + 'px'); }
-  sheet.querySelector('.m-foot').textContent = 'tap anywhere to close · closes itself in a minute';
+  sheet.querySelector('.m-foot').textContent = t('tap anywhere to close · closes itself in a minute');
   if (!refresh) { clearTimeout(modalTimer); modalTimer = setTimeout(closeModal, 60000); }
 }
 function closeModal() { modalId = null; modalHtml = ''; clearTimeout(modalTimer); $('modal').classList.remove('on'); }

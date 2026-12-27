@@ -24,6 +24,7 @@ import requests
 
 from board.config import Config
 from board.geo import bearing_deg, compass, haversine_nm
+from board.i18n import t
 
 log = logging.getLogger(__name__)
 
@@ -82,9 +83,9 @@ class QuakeSource:
         coords = (f.get("geometry") or {}).get("coordinates") or []
         if len(coords) < 2 or p.get("mag") is None or not p.get("time"):
             return None
-        t = float(p["time"]) / 1000
+        ts = float(p["time"]) / 1000
         hold = float(self.settings().get("hold_min", 60)) * 60
-        if t < now - hold or t > now + 60:
+        if ts < now - hold or ts > now + 60:
             return None                         # older than the hold window: not news any more
         lon, lat = float(coords[0]), float(coords[1])
         depth = float(coords[2]) if len(coords) > 2 and coords[2] is not None else None
@@ -100,30 +101,42 @@ class QuakeSource:
         # USGS places read "5 km WNW of Maeystown, Illinois"; the tile already says how far.
         usgs_place = p.get("place") or ""
         place = re.sub(r"^\s*\d+(?:\.\d+)?\s*km\s+[NESW]{1,3}\s+of\s+", "", usgs_place, flags=re.I)
-        age_min = int(max(0.0, now - t) // 60)
-        ago = "just now" if age_min < 1 else "a minute ago" if age_min == 1 else f"{age_min} min ago"
-        clock, when = self._local(t)
-        rows = [["Magnitude", f"{mag:.1f}" + (f" ({p['magType']})" if p.get("magType") else "")],
-                ["Depth", f"{depth:.0f} km ({depth * 0.6214:.0f} mi)" if depth is not None else ""],
-                ["Time", when], ["Place", usgs_place],
-                ["Distance", f"{km:.0f} km ({nm * 1.1508:.0f} mi) to the {brg}"],
-                ["Felt rule", f"a magnitude {mag:.1f} is usually felt within about {felt_km:.0f} km; this one was {km:.0f} km away, so "
-                              + ("it was probably felt here" if felt else "too far to feel here")],
-                ["Felt reports", f"{p['felt']} people told the USGS they felt it" if p.get("felt") else ""],
-                ["Tsunami", "possible: check tsunami.gov" if p.get("tsunami") else "no tsunami warning"],
-                ["Review", {"reviewed": "reviewed by a seismologist", "automatic": "automatic solution, not yet reviewed"}.get(p.get("status") or "", "")],
-                ["USGS id", f.get("id") or ""], ["Event page", p.get("url") or ""],
-                ["Data from", "USGS Earthquake Hazards Program"]]
+        age_min = int(max(0.0, now - ts) // 60)
+        ago = t("just now") if age_min < 1 else t("a minute ago") if age_min == 1 else t("{n} min ago", n=age_min)
+        clock, when = self._local(ts)
+        mag_text, km_text, mi_text, felt_text = f"{mag:.1f}", f"{km:.0f}", f"{nm * 1.1508:.0f}", f"{felt_km:.0f}"
+        if felt:
+            felt_rule = t("a magnitude {mag} is usually felt within about {felt_km} km; this one was {km} km away, so it was probably felt here",
+                          mag=mag_text, felt_km=felt_text, km=km_text)
+        else:
+            felt_rule = t("a magnitude {mag} is usually felt within about {felt_km} km; this one was {km} km away, so too far to feel here",
+                          mag=mag_text, felt_km=felt_text, km=km_text)
+        status = p.get("status") or ""
+        review = t("reviewed by a seismologist") if status == "reviewed" else t("automatic solution, not yet reviewed") if status == "automatic" else ""
+        rows = [[t("Magnitude"), mag_text + (f" ({p['magType']})" if p.get("magType") else "")],
+                [t("Depth"), f"{depth:.0f} km ({depth * 0.6214:.0f} mi)" if depth is not None else ""],
+                [t("Time"), when], [t("Place"), usgs_place],
+                [t("Distance"), t("{km} km ({mi} mi) to the {dir}", km=km_text, mi=mi_text, dir=brg)],
+                [t("Felt rule"), felt_rule],
+                [t("Felt reports"), t("{n} people told the USGS they felt it", n=p["felt"]) if p.get("felt") else ""],
+                [t("Tsunami"), t("possible: check tsunami.gov") if p.get("tsunami") else t("no tsunami warning")],
+                [t("Review"), review],
+                [t("USGS id"), f.get("id") or ""], [t("Event page"), p.get("url") or ""],
+                [t("Data from"), "USGS Earthquake Hazards Program"]]
+        if place:
+            subtitle = t("{dist} {dir} of here, near {place}", dist=dist, dir=brg, place=place)
+        else:
+            subtitle = t("{dist} {dir} of here", dist=dist, dir=brg)
         return {
-            "kind": "quake", "kind_label": "Earthquake", "key": f.get("id"),
-            "hold_s": max(30.0, t + hold - now), "priority": 0 if felt else 1,   # only one you could feel outranks a pass
-            "title": f"Magnitude {mag:.1f} earthquake",
-            "subtitle": f"{dist} {brg} of here" + (f", near {place}" if place else ""),
-            "detail": f"{depth:.0f} km deep" if depth is not None else "", "detail2": clock,
-            "route": "", "phase": f"Felt here {ago}" if felt else "Too far to feel",
+            "kind": "quake", "kind_label": t("Earthquake"), "key": f.get("id"),
+            "hold_s": max(30.0, ts + hold - now), "priority": 0 if felt else 1,   # only one you could feel outranks a pass
+            "title": t("Magnitude {mag} earthquake", mag=mag_text),
+            "subtitle": subtitle,
+            "detail": t("{depth} km deep", depth=f"{depth:.0f}") if depth is not None else "", "detail2": clock,
+            "route": "", "phase": t("Felt here {ago}", ago=ago) if felt else t("Too far to feel"),
             "tone": "arrival" if felt else "info", "stats": "", "dst": round(nm, 1),
-            "photo": PHOTO, "photo_credit": "seismograph trace, illustration", "photo_link": p.get("url"),
-            "timer_mode": "age", "timer_epoch": t,
+            "photo": PHOTO, "photo_credit": t("seismograph trace, illustration"), "photo_link": p.get("url"),
+            "timer_mode": "age", "timer_epoch": ts,
             "details": [[k, v] for k, v in rows if v],
         }
 
@@ -138,7 +151,7 @@ class QuakeSource:
                 tz = None
         d = datetime.fromtimestamp(ts, tz) if tz else datetime.fromtimestamp(ts).astimezone()
         clock = d.strftime("%-I:%M%p").lower()
-        return clock, f"{clock} {d.strftime('%A %b %-d')}"
+        return clock, t("{clock} {date}", clock=clock, date=d.strftime("%A %b %-d"))
 
     # Debugging ---------------------------------------------------------------
 
@@ -146,10 +159,10 @@ class QuakeSource:
         """A magnitude 3.4 quake 20 km north of here, one minute ago."""
         now = time.time()
         loc = self.cfg.location
-        label = loc.label if loc.label.lower() not in ("", "home", "house") else "the board"
+        label = loc.label if loc.label.lower() not in ("", "home", "house") else t("the board")
         return self._detection({
             "id": f"sim-{int(now)}",
-            "properties": {"mag": 3.4, "magType": "ml", "place": f"20 km N of {label} (simulated)",
+            "properties": {"mag": 3.4, "magType": "ml", "place": "20 km N of " + t("{name} (simulated)", name=label),      # the USGS place shape the tile strips
                            "time": int((now - 60) * 1000), "url": "https://earthquake.usgs.gov/earthquakes/map/",
                            "felt": 12, "tsunami": 0, "status": "automatic"},
             "geometry": {"coordinates": [loc.lon, loc.lat + 20 / 111.0, 6.0]},

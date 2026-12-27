@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from board.config import Airport, Config
 from board.geo import bearing_deg, compass, cross_track_m, haversine_nm
+from board.i18n import t
 from board.tracker import Event
 
 CLIMB_FPM = 250
@@ -25,7 +26,7 @@ DEPART_CONE_DEG = 70            # departures turn on course soon after takeoff
 RANGE_NM = {"large_airport": 15, "medium_airport": 12, "small_airport": 6, "heliport": 4}
 RANK = {"large_airport": 0, "medium_airport": 1, "small_airport": 2, "heliport": 3}
 
-# Established on a runway's extended centreline: within this cross-track
+# Established on a runway's extended centerline: within this cross-track
 # distance and this many degrees of the runway heading. Parallel runways at a
 # big airport are typically 1,000 m or more apart, so 400 m is unambiguous.
 RUNWAY_CROSS_M = 400
@@ -43,7 +44,7 @@ def classify(ev: Event, cfg: Config) -> tuple[str, str]:
     cands = _candidates(a, cfg, heli, alt, gs)
 
     if ev.saw_descent and rate > CLIMB_FPM and alt < 6000 and cands:
-        return f"Go-around at {cands[0][1].label}", "alert"
+        return t("Go-around at {airport}", airport=cands[0][1].label), "alert"
 
     # Pass 1: the track points at (or away from) the airport. Pass 2: close to
     # a big airport and low, which covers base legs and early turns on departure.
@@ -58,8 +59,10 @@ def classify(ev: Event, cfg: Config) -> tuple[str, str]:
                     hit = track is not None and \
                         _angle_diff(track, bearing_deg(a["lat"], a["lon"], ap.lat, ap.lon)) <= ARRIVE_CONE_DEG
                 if hit:
-                    rw = _runway_text(ev, a, ap, ap.arrival_runways, "on")
-                    return f"Arriving {ap.label}{rw}", "arrival"
+                    rw = _runway(ev, a, ap, ap.arrival_runways)
+                    text = t("Arriving {airport} on {runway}", airport=ap.label, runway=rw) if rw \
+                        else t("Arriving {airport}", airport=ap.label)
+                    return text, "arrival"
     elif rate > CLIMB_FPM:
         for relaxed in (False, True):
             for dist, ap in cands:
@@ -69,17 +72,34 @@ def classify(ev: Event, cfg: Config) -> tuple[str, str]:
                     hit = track is not None and \
                         _angle_diff(track, bearing_deg(ap.lat, ap.lon, a["lat"], a["lon"])) <= DEPART_CONE_DEG
                 if hit:
-                    rw = _runway_text(ev, a, ap, ap.departure_runways, "off")
-                    return f"Departing {ap.label}{rw}", "departure"
+                    rw = _runway(ev, a, ap, ap.departure_runways)
+                    text = t("Departing {airport} off {runway}", airport=ap.label, runway=rw) if rw \
+                        else t("Departing {airport}", airport=ap.label)
+                    return text, "departure"
 
-    what = "Helicopter" if heli else "Overflying"
-    motion = "descending" if rate < -CLIMB_FPM else "climbing" if rate > CLIMB_FPM else "level"
-    heading = f" {compass(track)}" if track is not None else ""
-    return f"{what}, {motion}{heading}", "info"
+    return _overflight_text(heli, rate, track), "info"
+
+
+def _overflight_text(heli: bool, rate: float, track: float | None) -> str:
+    """'Overflying, climbing NE' and its kin: one whole sentence per case, so a
+    language pack can reorder the words (docs/languages.md). The compass
+    letters are a placeholder and stay as they are."""
+    d = compass(track) if track is not None else None
+    if heli:
+        if rate < -CLIMB_FPM:
+            return t("Helicopter, descending {dir}", dir=d) if d else t("Helicopter, descending")
+        if rate > CLIMB_FPM:
+            return t("Helicopter, climbing {dir}", dir=d) if d else t("Helicopter, climbing")
+        return t("Helicopter, level {dir}", dir=d) if d else t("Helicopter, level")
+    if rate < -CLIMB_FPM:
+        return t("Overflying, descending {dir}", dir=d) if d else t("Overflying, descending")
+    if rate > CLIMB_FPM:
+        return t("Overflying, climbing {dir}", dir=d) if d else t("Overflying, climbing")
+    return t("Overflying, level {dir}", dir=d) if d else t("Overflying, level")
 
 
 def runway_for(a: dict, ap: Airport) -> str | None:
-    """The runway whose extended centreline this aircraft is established on, e.g. '5L'."""
+    """The runway whose extended centerline this aircraft is established on, e.g. '5L'."""
     track = a.get("track")
     if track is None or a.get("lat") is None:
         return None
@@ -103,13 +123,13 @@ def runway_for(a: dict, ap: Airport) -> str | None:
     return _pretty(best[1]) if best else None
 
 
-def _runway_text(ev: Event, a: dict, ap: Airport, fallback: str, word: str) -> str:
-    # Latch the runway once seen: a departure turns away from the centreline
+def _runway(ev: Event, a: dict, ap: Airport, fallback: str) -> str:
+    """The runway to name, e.g. '5L', or '' when none can be worked out."""
+    # Latch the runway once seen: a departure turns away from the centerline
     # within a mile or two, but it still left from that runway.
     if ev.runway is None:
         ev.runway = runway_for(a, ap)
-    rw = ev.runway or fallback
-    return f" {word} {rw}" if rw else ""
+    return ev.runway or fallback
 
 
 def _pretty(ident: str) -> str:

@@ -8,6 +8,7 @@ import signal
 import time
 
 from board import config as cfgmod
+from board import i18n
 from board.enrich import Enricher
 from board.frame import idle_tiles, tile_model
 from board.nature import pick as pick_nature
@@ -182,6 +183,7 @@ def main() -> None:
 
     cfg = cfgmod.load(args.config)
     log = logging.getLogger("board")
+    i18n.activate(cfg.display.language)
     _log_to_file(cfg)
     state = BoardState()
     renderers = build_renderers(cfg, state)
@@ -263,6 +265,7 @@ def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, trac
     next_resources = 0.0
     while True:
         if cfgmod.reload_if_changed(cfg):
+            i18n.activate(cfg.display.language)
             log.info("config reloaded: radius %.1f nm, ceiling %s ft, idle %s, receivers %s",
                      cfg.aircraft.radius_nm, cfg.aircraft.max_alt_ft, cfg.display.idle,
                      ", ".join(f"{r['device']}:{r['listen']}" for r in cfg.receivers) or "none")
@@ -359,10 +362,11 @@ def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, trac
                # The Nature panel: bird reports and the extra sources' sightings,
                # mixed by the favourite kind and the cap on the rest (board/nature.py).
                "nature": pick_nature([tile_model(e, cfg) for e in tracker.birds()] + list(nature.values()),
-                                     cfg.display.nature_favourite, cfg.display.nature_others_max) if cfg.display.panel3 != "sky" else [],
+                                     cfg.display.nature_favorite, cfg.display.nature_others_max) if cfg.display.panel3 != "sky" else [],
                "receivers": dict(receivers.status(), compare=aircraft.comparison()),
                "map": map_features(cfg),
                "santa": extras["santa"].get() if "santa" in extras else None,
+               "lang": i18n.active(),               # the language pack, for the kiosk's own t()
                "sources": sorted(sources)}
         env["mentions"] = [tile_model(e, cfg) for e in tracker.mentions()]
         _attach_details(env, cfg, enricher)

@@ -1,7 +1,7 @@
 """A newly launched Starlink batch crossing the sky as a "train" of lights.
 
 For a week or two after launch the satellites of one batch fly in a line a
-few hundred kilometres up, a string of dots that takes a few minutes to
+few hundred kilometers up, a string of dots that takes a few minutes to
 cross; as they climb to their working orbit they dim and spread out. This
 source finds the newest batch, computes its visible passes the way
 board/satellites.py does, and lists them as `upcoming` entries.
@@ -42,6 +42,7 @@ import ephem
 import requests
 
 from board.config import Config
+from board.i18n import t
 from board.satellites import MIN_MAX_ALT, SatelliteSource, _date_label
 from board.sun import clock, compass, local_tz, to_local
 
@@ -296,22 +297,27 @@ class StarlinkSource:
         n, alt = len(group), int(round(best["max_alt"]))
         launched = b["launch_date"]
         age = (datetime.now(timezone.utc) - launched).days if launched else None
+        if launched:
+            launch_text = t("{date} ({days} days ago), launch {id}", date=launched.strftime("%-d %b %Y"), days=age, id=b["intdes"])
+        else:
+            launch_text = t("within the last 30 days, launch {id}", id=b["intdes"])
+        rises, sets = compass(first["start_az"]), compass(last["end_az"])
         rows = [
-            ["What", f"A newly launched batch of Starlink satellites, {b['count']} of them, still flying in a line a few seconds apart."],
-            ["Launch", f"{launched.strftime('%-d %b %Y')} ({age} days ago), launch {b['intdes']}" if launched else f"within the last 30 days, launch {b['intdes']}"],
-            ["Satellites", f"{b['count']} in the batch, {n} of them high enough to see on this pass"],
-            ["Altitude", f"about {b['alt_km']} km, climbing to a working orbit near 500 km" if b.get("alt_km") else ""],
-            ["Rises", f"{clock(start)} in the {compass(first['start_az'])} ({_date_label(start, datetime.now(tz))})"],
-            ["Peaks", f"about {clock(peak)}, {alt}° up in the {compass(best['max_az'])}"],
-            ["Sets", f"{clock(end)} in the {compass(last['end_az'])}"],
-            ["Lasts", f"{int((end_epoch - at_epoch) // 60)} min {int((end_epoch - at_epoch) % 60)} s from first to last"],
-            ["Brightness", "About as bright as the Big Dipper's stars in the first days, a line of steady dots that do not blink; fainter and more spread out each week as they climb."],
-            ["Orbit data", "Celestrak GP (last 30 days' launches), computed here"],
+            [t("What"), t("A newly launched batch of Starlink satellites, {n} of them, still flying in a line a few seconds apart.", n=b["count"])],
+            [t("Launch"), launch_text],
+            [t("Satellites"), t("{count} in the batch, {n} of them high enough to see on this pass", count=b["count"], n=n)],
+            [t("Altitude"), t("about {km} km, climbing to a working orbit near 500 km", km=b["alt_km"]) if b.get("alt_km") else ""],
+            [t("Rises"), t("{time} in the {dir} ({day})", time=clock(start), dir=rises, day=_date_label(start, datetime.now(tz)))],
+            [t("Peaks"), t("about {time}, {alt}° up in the {dir}", time=clock(peak), alt=alt, dir=compass(best["max_az"]))],
+            [t("Sets"), t("{time} in the {dir}", time=clock(end), dir=sets)],
+            [t("Lasts"), t("{min} min {sec} s from first to last", min=int((end_epoch - at_epoch) // 60), sec=int((end_epoch - at_epoch) % 60))],
+            [t("Brightness"), t("About as bright as the Big Dipper's stars in the first days, a line of steady dots that do not blink; fainter and more spread out each week as they climb.")],
+            [t("Orbit data"), t("Celestrak GP (last 30 days' launches), computed here")],
         ]
         return {
             "kind": "starlink", "key": f"starlink-{b['intdes']}-{at_epoch // 600 * 600}",
-            "title": f"Starlink train ({n} satellites)",
-            "sub": f"{compass(first['start_az'])} to {compass(last['end_az'])}, up to {alt}°, a string of lights",
+            "title": t("Starlink train ({n} satellites)", n=n),
+            "sub": t("{start} to {end}, up to {alt}°, a string of lights", start=rises, end=sets, alt=alt),
             "at_epoch": at_epoch, "end_epoch": end_epoch, "icon": "sat", "strip": True, "image": None,
             "details": [r for r in rows if r[1]],
         }
@@ -325,28 +331,30 @@ class StarlinkSource:
         end = at + 300
         start, finish = datetime.fromtimestamp(at, tz), datetime.fromtimestamp(end, tz)
         rows = [
-            ["What", "A newly launched batch of Starlink satellites, 26 of them, still flying in a line a few seconds apart (simulated)."],
-            ["Launch", "3 days ago, launch 2026-999"],
-            ["Satellites", "26 in the batch, 24 of them high enough to see on this pass"],
-            ["Altitude", "about 300 km, climbing to a working orbit near 500 km"],
-            ["Rises", f"{clock(start)} in the SW"],
-            ["Peaks", f"about {clock(datetime.fromtimestamp((at + end) // 2, tz))}, 48° up in the NW"],
-            ["Sets", f"{clock(finish)} in the NE"],
-            ["Lasts", "5 min 0 s from first to last"],
-            ["Brightness", "About as bright as the Big Dipper's stars, a line of steady dots that do not blink."],
-            ["Orbit data", "simulated"],
+            [t("What"), t("A newly launched batch of Starlink satellites, 26 of them, still flying in a line a few seconds apart (simulated).")],
+            [t("Launch"), t("{days} days ago, launch {id}", days=3, id="2026-999")],
+            [t("Satellites"), t("{count} in the batch, {n} of them high enough to see on this pass", count=26, n=24)],
+            [t("Altitude"), t("about {km} km, climbing to a working orbit near 500 km", km=300)],
+            [t("Rises"), t("{time} in the {dir}", time=clock(start), dir="SW")],
+            [t("Peaks"), t("about {time}, {alt}° up in the {dir}", time=clock(datetime.fromtimestamp((at + end) // 2, tz)), alt=48, dir="NW")],
+            [t("Sets"), t("{time} in the {dir}", time=clock(finish), dir="NE")],
+            [t("Lasts"), t("{min} min {sec} s from first to last", min=5, sec=0)],
+            [t("Brightness"), t("About as bright as the Big Dipper's stars, a line of steady dots that do not blink.")],
+            [t("Orbit data"), t("simulated")],
         ]
+        title = t("Starlink train ({n} satellites)", n=24)
+        sub = t("{start} to {end}, up to {alt}°, a string of lights", start="SW", end="NE", alt=48)
         self._sim.append({
-            "kind": "starlink", "key": f"starlink-sim-{at}", "title": "Starlink train (24 satellites)",
-            "sub": "SW to NE, up to 48°, a string of lights", "at_epoch": at, "end_epoch": end,
+            "kind": "starlink", "key": f"starlink-sim-{at}", "title": title,
+            "sub": sub, "at_epoch": at, "end_epoch": end,
             "icon": "sat", "strip": True, "image": None, "details": rows,
         })
         photo = Path(__file__).resolve().parent.parent / "static" / "sources" / "starlink.jpg"
         return {
             "kind": "starlink", "key": f"sim-{at}", "hold_s": 600, "priority": 1,
-            "title": "Starlink train (24 satellites)", "subtitle": "SW to NE, up to 48°, a string of lights",
-            "detail": f"rises {clock(start)} in the SW", "detail2": "launched 3 days ago",
-            "route": "", "phase": "Rises in 6 min", "tone": "info", "stats": "", "dst": 0,
+            "title": title, "subtitle": sub,
+            "detail": t("rises {time} in the {dir}", time=clock(start), dir="SW"), "detail2": t("launched {days} days ago", days=3),
+            "route": "", "phase": t("Rises in {min} min", min=6), "tone": "info", "stats": "", "dst": 0,
             "photo": "/static/sources/starlink.jpg" if photo.is_file() else None, "photo_credit": "", "photo_link": "",
             "timer_mode": "eta", "timer_epoch": at, "kind_label": "Starlink", "details": rows,
         }

@@ -30,7 +30,7 @@ def local_xy_m(lat0: float, lon0: float, lat: float, lon: float) -> tuple[float,
 
 
 def cross_track_m(lat: float, lon: float, lat1: float, lon1: float, lat2: float, lon2: float) -> tuple[float, float]:
-    """Distance of a point from the infinite line through two points, in metres.
+    """Distance of a point from the infinite line through two points, in meters.
 
     Returns (cross_track_m, along_track_m): cross-track is unsigned; along-track
     is signed from point 1 toward point 2 (negative = before point 1).

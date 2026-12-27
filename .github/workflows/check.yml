@@ -24,3 +24,4 @@ jobs:
       - run: ruff check board scripts
       - run: python -m compileall -q board
       - run: python -c "import board.main, board.render.web, board.render.admin"
+      - run: python scripts/lang.py check          # the catalog is current and every pack maps only strings that exist

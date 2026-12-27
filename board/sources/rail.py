@@ -24,6 +24,7 @@ import requests
 
 from board.config import Config
 from board.geo import bearing_deg, compass, haversine_nm
+from board.i18n import t
 from board.receivers.tail import CsvTail
 
 log = logging.getLogger(__name__)
@@ -68,28 +69,28 @@ class AmtrakDetector:
         loc = self.cfg.location
         out = []
         for runs in data.values():
-            for t in runs:
-                if t.get("trainState") != "Active" or t.get("lat") is None:
+            for tr in runs:
+                if tr.get("trainState") != "Active" or tr.get("lat") is None:
                     continue
-                d = haversine_nm(loc.lat, loc.lon, t["lat"], t["lon"])
-                tid = str(t.get("trainID"))
+                d = haversine_nm(loc.lat, loc.lon, tr["lat"], tr["lon"])
+                tid = str(tr.get("trainID"))
                 prev = self._last_dist.get(tid)
                 self._last_dist[tid] = d
                 if d <= self.radius_nm:
-                    out.append(self._detection(t, d))
+                    out.append(self._detection(tr, d))
                     continue
-                speed = float(t.get("velocity") or 0)
+                speed = float(tr.get("velocity") or 0)
                 approaching = prev is not None and d < prev - 0.05
                 if d <= self.cfg.rail.amtrak_heads_up_nm and speed > 5 and approaching:
-                    det = self._detection(t, d)
+                    det = self._detection(tr, d)
                     det["tier"] = "soon"
                     det["eta_min"] = max(1, int(round((d - self.radius_nm) / speed * 60)))
                     out.append(det)
         return out
 
-    def _detection(self, t: dict, dist_nm: float) -> dict:
+    def _detection(self, tr: dict, dist_nm: float) -> dict:
         loc = self.cfg.location
-        next_stop = next((s for s in t.get("stations", []) if s.get("code") == t.get("eventCode")), None)
+        next_stop = next((s for s in tr.get("stations", []) if s.get("code") == tr.get("eventCode")), None)
         delay_min = None
         if next_stop and next_stop.get("schArr") and next_stop.get("arr"):
             try:
@@ -97,23 +98,23 @@ class AmtrakDetector:
                                  datetime.fromisoformat(next_stop["schArr"])).total_seconds() // 60)
             except ValueError:
                 pass
-        heading_deg = COMPASS_DEG.get(str(t.get("heading") or "").upper())
+        heading_deg = COMPASS_DEG.get(str(tr.get("heading") or "").upper())
         return {
-            "key": f"amtrak-{t.get('trainID')}",
+            "key": f"amtrak-{tr.get('trainID')}",
             "source": "amtrak",
-            "map": {"lat": t["lat"], "lon": t["lon"], "track": heading_deg, "gs": round(float(t.get("velocity") or 0) / 1.15078, 1)},
+            "map": {"lat": tr["lat"], "lon": tr["lon"], "track": heading_deg, "gs": round(float(tr.get("velocity") or 0) / 1.15078, 1)},
             "railroad": "Amtrak",
-            "symbol": f"{t.get('routeName')} {t.get('trainNum')}",
-            "route": t.get("routeName"),
-            "train_num": t.get("trainNum"),
-            "origin": t.get("origName"),
-            "destination": t.get("destName"),
-            "next_stop": t.get("eventName"),
+            "symbol": f"{tr.get('routeName')} {tr.get('trainNum')}",
+            "route": tr.get("routeName"),
+            "train_num": tr.get("trainNum"),
+            "origin": tr.get("origName"),
+            "destination": tr.get("destName"),
+            "next_stop": tr.get("eventName"),
             "delay_min": delay_min,
-            "direction": f"heading {t.get('heading')}" if t.get("heading") else None,
-            "speed_mph": int(t.get("velocity") or 0),
+            "direction": t("heading {dir}", dir=tr["heading"]) if tr.get("heading") else None,
+            "speed_mph": int(tr.get("velocity") or 0),
             "dist_nm": round(dist_nm, 1),
-            "bearing": compass(bearing_deg(loc.lat, loc.lon, t["lat"], t["lon"])),
+            "bearing": compass(bearing_deg(loc.lat, loc.lon, tr["lat"], tr["lon"])),
         }
 
 
@@ -124,10 +125,10 @@ class AmtrakDetector:
         now = datetime.now().astimezone()
         out = []
         for runs in self.data.values():
-            for t in runs:
-                if t.get("trainState") != "Active":
+            for tr in runs:
+                if tr.get("trainState") != "Active":
                     continue
-                for s in t.get("stations", []):
+                for s in tr.get("stations", []):
                     if s.get("code") != station or s.get("status") != "Enroute":
                         continue
                     when = s.get("arr") or s.get("dep") or s.get("schArr") or s.get("schDep")
@@ -139,11 +140,11 @@ class AmtrakDetector:
                         continue
                     secs = (due - now).total_seconds()
                     if 0 < secs < 3 * 3600:
-                        out.append({"symbol": f"{t.get('routeName')} {t.get('trainNum')}",
-                                    "origin": t.get("origName"), "destination": t.get("destName"),
+                        out.append({"symbol": f"{tr.get('routeName')} {tr.get('trainNum')}",
+                                    "origin": tr.get("origName"), "destination": tr.get("destName"),
                                     "due": due.strftime("%-I:%M%p").lower(), "in_min": int(secs // 60),
                                     "due_epoch": int(due.timestamp()),
-                                    "direction": f"heading {t.get('heading')}" if t.get("heading") else ""})
+                                    "direction": t("heading {dir}", dir=tr["heading"]) if tr.get("heading") else ""})
         out.sort(key=lambda x: x["in_min"])
         return out[:limit]
 
@@ -215,7 +216,7 @@ class EotDetector:
     def _level_for(self, epoch: float) -> float | None:
         """The carrier burst this packet rode in on: the latest one logged in the
         window before the packet's decode time (a burst is logged when it starts)."""
-        before = [(t, db) for t, db in self._bursts if -2 <= epoch - t <= self.PACKET_SIGNAL_MATCH_S]
+        before = [(ts, db) for ts, db in self._bursts if -2 <= epoch - ts <= self.PACKET_SIGNAL_MATCH_S]
         return max(before)[1] if before else None
 
     def _detection(self, row: dict, now: float) -> dict | None:

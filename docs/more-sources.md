@@ -64,7 +64,7 @@ already lists, counts down from `at_epoch`, and drops them once `end_epoch`
 ### `nature`: recent sightings nearby (into the Birds panel by day)
 
 Same shape as a bird card. The server merges them with the bird reports by
-observation time (`board/nature.py`: the favourite kind set on the Nature
+observation time (`board/nature.py`: the favorite kind set on the Nature
 page is always shown, the other kinds share a cap on the six cards) and the
 panel calls itself "Nature nearby" when anything other than birds is present:
 
@@ -90,9 +90,9 @@ for coordinates; never a street address).
 - Kiosk: generic timeline items from `env.upcoming`, "Nature nearby" merge,
   new icons, tap sheets for all of it.
 - Settings pages: the rows a source registers in `board/config.py`
-  `SOURCE_TUNABLES` are placed on a page by `ADMIN_PAGES` (Sky and nature for
-  most feeds, Ships for ships); a row no page lists lands on
-  Advanced under Other. The `enabled` row of every source is the on and off
+  `SOURCE_TUNABLES` are placed on a page by `ADMIN_PAGES` (Nature, Space or
+  Weather for most feeds, Traffic for traffic, Ships for ships); a row no
+  page lists lands on Advanced under Other. The `enabled` row of every source is the on and off
   switch on the Advanced page, and the main loop starts or stops the source
   to match on its next pass.
 

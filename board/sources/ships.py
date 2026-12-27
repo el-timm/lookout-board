@@ -49,18 +49,17 @@ import requests
 
 from board.config import Config
 from board.geo import bearing_deg, compass, haversine_nm
+from board.i18n import t
 
 log = logging.getLogger(__name__)
 
 WARN_EVERY_S = 600                                        # a dead local port is logged every ten minutes, not every poll
 PHOTO = "/static/sources/ship.jpg"
-PHOTO_CREDIT = "small boat, illustration"
-HEARD_BY = "the AIS receiver on 162 MHz"
 NOT_AVAILABLE = {None, 0, 0.0, 91, 91.0, 181, 181.0}      # AIS "position not available"
 SPEED_NA = 102.3                                          # AIS "speed not available"
 COURSE_NA = 360.0
 
-# AIS ship and cargo type codes (ITU-R M.1371 table 53), the ones people meet.
+# AIS ship and cargo type codes (ITU-R M.1371 table 53), the ones people meet; shown through t().
 SHIP_TYPES = {
     20: "wing in ground craft", 30: "fishing vessel", 31: "tug, towing", 32: "tug, towing a long tow",
     33: "dredger", 34: "dive boat", 35: "military vessel", 36: "sailing vessel", 37: "pleasure craft",
@@ -69,10 +68,10 @@ SHIP_TYPES = {
 }
 SHIP_TYPE_RANGES = ((60, 69, "passenger ship"), (70, 79, "cargo ship"), (80, 89, "tanker"), (90, 99, "other vessel"),
                     (40, 49, "high-speed craft"), (20, 29, "wing in ground craft"))
-# Navigational status: the AIS code and the v1 API's word for it.
+# Navigational status: the AIS code and the v1 API's word for it; the text is shown through t().
 NAV_STATUS = {
-    0: "under way using engine", 1: "at anchor", 2: "not under command", 3: "restricted manoeuvrability",
-    4: "constrained by her draught", 5: "moored", 6: "aground", 7: "fishing", 8: "under way sailing",
+    0: "under way using engine", 1: "at anchor", 2: "not under command", 3: "restricted maneuverability",
+    4: "constrained by her draft", 5: "moored", 6: "aground", 7: "fishing", 8: "under way sailing",
     11: "towing astern", 12: "pushing ahead", 14: "AIS-SART active",
 }
 NAV_STATUS_WORDS = {
@@ -94,20 +93,26 @@ def ship_type_text(code) -> str:
     except (TypeError, ValueError):
         return ""
     if code in SHIP_TYPES:
-        return SHIP_TYPES[code]
+        return t(SHIP_TYPES[code])
     for lo, hi, text in SHIP_TYPE_RANGES:
         if lo <= code <= hi:
-            return text
+            return t(text)
     return ""
 
 
-def nav_status_text(status) -> str:
+def nav_status_code(status) -> int | None:
+    """The AIS navigational status code from either API's value, None when unknown."""
     if isinstance(status, str):
         status = NAV_STATUS_WORDS.get(status, status)
     try:
-        return NAV_STATUS.get(int(status), "")
+        return int(status)
     except (TypeError, ValueError):
-        return ""
+        return None
+
+
+def nav_status_text(status) -> str:
+    code = nav_status_code(status)
+    return t(NAV_STATUS[code]) if code in NAV_STATUS else ""
 
 
 # Parts of vessel names that are initials, kept as broadcast.
@@ -220,10 +225,10 @@ class ShipSource:
             heard = datetime.fromisoformat(str(last).replace("Z", "+00:00")).timestamp() if last else now - float(v.get("age_s") or 0)
         except ValueError:
             heard = now - float(v.get("age_s") or 0)
-        t = v.get("transponder_type") or ""
+        tt = v.get("transponder_type") or ""
         return {"mmsi": v.get("mmsi"), "name": v.get("name") or "", "callsign": v.get("callsign") or "",
                 "destination": v.get("destination") or "", "type_code": v.get("ship_type"), "class_word": v.get("class") or "",
-                "transponder": "A" if t == "class_a" else "B" if t == "class_b" else t.replace("_", " "),
+                "transponder": "A" if tt == "class_a" else "B" if tt == "class_b" else tt.replace("_", " "),
                 "country": v.get("country") or "", "lat": v.get("lat"), "lon": v.get("lon"),
                 "speed": v.get("speed_kn"), "course": v.get("course_deg"), "heading": v.get("heading_deg"),
                 "status": v.get("nav_status"), "validated": v.get("validated"), "level": v.get("level_db"),
@@ -260,55 +265,70 @@ class ShipSource:
         dist = f"{nm * 1.852:.1f} km" if metric else f"{nm * 1.1508:.1f} mi"
         name = title_case(v.get("name") or "")
         mmsi = int(v["mmsi"])
-        kind_text = ship_type_text(v.get("type_code")) or CLASS_WORDS.get(v.get("class_word") or "", "")
+        class_word = v.get("class_word") or ""
+        kind_text = ship_type_text(v.get("type_code")) or (t(CLASS_WORDS[class_word]) if class_word in CLASS_WORDS else "")
         if not kind_text and v.get("transponder") == "B":
-            kind_text = "small craft"
+            kind_text = t("small craft")
         speed = v.get("speed")
         speed = None if speed is None or float(speed) >= SPEED_NA else float(speed)
         course = v.get("course")
         course = None if course is None or float(course) >= COURSE_NA else float(course)
         heading = v.get("heading")
         heading = None if heading is None or int(heading) >= 511 else int(heading)
-        status_text = nav_status_text(v.get("status"))
+        status_code = nav_status_code(v.get("status"))
+        status_text = t(NAV_STATUS[status_code]) if status_code in NAV_STATUS else ""
         moving = speed is not None and speed >= 0.5
-        if status_text in ("moored", "at anchor", "aground"):
-            phase = status_text[0].upper() + status_text[1:]
+        if status_code in (1, 5, 6):            # at anchor, moored, aground: the status is the phase
+            phase = status_text[:1].upper() + status_text[1:]
         elif moving:
-            phase = f"Under way, {speed:.0f} kt" + (f" heading {compass(course)}" if course is not None else "")
+            speed_text = f"{speed:.0f}"
+            phase = t("Under way, {speed} kt heading {dir}", speed=speed_text, dir=compass(course)) if course is not None \
+                else t("Under way, {speed} kt", speed=speed_text)
         elif status_text:
-            phase = status_text[0].upper() + status_text[1:]
+            phase = status_text[:1].upper() + status_text[1:]
         else:
-            phase = "Stopped" if speed is not None else "Position report"
-        detail = (f"{speed:.1f} kt" + (f", course {compass(course)}" if course is not None else "")) if speed is not None else kind_text
+            phase = t("Stopped") if speed is not None else t("Position report")
+        if speed is None:
+            detail = kind_text
+        elif course is not None:
+            detail = t("{speed} kt, course {dir}", speed=f"{speed:.1f}", dir=compass(course))
+        else:
+            detail = f"{speed:.1f} kt"
         heard = float(v.get("heard") or now)
         ago = int(max(0.0, now - heard))
-        ago_text = "just now" if ago < 10 else f"{ago} s ago" if ago < 90 else f"{ago // 60} min ago"
+        ago_text = t("just now") if ago < 10 else t("{n} s ago", n=ago) if ago < 90 else t("{n} min ago", n=ago // 60)
         destination = (v.get("destination") or "").strip()
-        subtitle = kind_text.capitalize() if kind_text else "Vessel"
-        if destination:
-            subtitle += f", bound for {title_case(destination)}"
+        kind_cap = kind_text[:1].upper() + kind_text[1:] if kind_text else t("Vessel")
+        subtitle = t("{kind}, bound for {destination}", kind=kind_cap, destination=title_case(destination)) if destination else kind_cap
         level = v.get("level")
-        rows = [["Name", name], ["MMSI", str(mmsi)], ["Call sign", (v.get("callsign") or "").strip()],
-                ["Flag", v.get("country") or ""],
-                ["Class", {"A": "A (a ship's set: fast reports)", "B": "B (a small craft's set: a report every half minute or so)"}.get(v.get("transponder"), v.get("transponder") or "")],
-                ["Type", kind_text + (f" (AIS type {v['type_code']})" if v.get("type_code") else "")],
-                ["Status", status_text], ["Speed", f"{speed:.1f} kt ({speed * 1.15078:.1f} mph)" if speed is not None else ""],
-                ["Course", f"{course:.0f}° ({compass(course)})" if course is not None else ""],
-                ["Heading", f"{heading}° ({compass(heading)})" if heading is not None else ""],
-                ["Destination", title_case(destination)],
-                ["Distance", f"{nm:.1f} nm ({nm * 1.1508:.1f} mi) to the {brg}"],
-                ["Position", f"{lat:.4f}, {lon:.4f}"], ["Last heard", ago_text],
-                ["Position check", {"yes": "position consistent with the one before", "no": "position did not check out", "pending": "not checked yet"}.get(v.get("validated") or "", "")],
-                ["Signal level", f"{float(level):.0f} dB" if level is not None else ""],
-                ["Messages heard", str(v["messages"]) if v.get("messages") else ""],
-                ["Heard by", HEARD_BY]]
+        transponder = v.get("transponder") or ""
+        class_text = t("A (a ship's set: fast reports)") if transponder == "A" \
+            else t("B (a small craft's set: a report every half minute or so)") if transponder == "B" else transponder
+        validated = v.get("validated") or ""
+        check_text = t("position consistent with the one before") if validated == "yes" \
+            else t("position did not check out") if validated == "no" \
+            else t("not checked yet") if validated == "pending" else ""
+        rows = [[t("Name"), name], [t("MMSI"), str(mmsi)], [t("Call sign"), (v.get("callsign") or "").strip()],
+                [t("Flag"), v.get("country") or ""],
+                [t("Class"), class_text],
+                [t("Type"), t("{kind} (AIS type {code})", kind=kind_text, code=v["type_code"]) if v.get("type_code") else kind_text],
+                [t("Status"), status_text], [t("Speed"), f"{speed:.1f} kt ({speed * 1.15078:.1f} mph)" if speed is not None else ""],
+                [t("Course"), f"{course:.0f}° ({compass(course)})" if course is not None else ""],
+                [t("Heading"), f"{heading}° ({compass(heading)})" if heading is not None else ""],
+                [t("Destination"), title_case(destination)],
+                [t("Distance"), t("{nm} nm ({mi} mi) to the {dir}", nm=f"{nm:.1f}", mi=f"{nm * 1.1508:.1f}", dir=brg)],
+                [t("Position"), f"{lat:.4f}, {lon:.4f}"], [t("Last heard"), ago_text],
+                [t("Position check"), check_text],
+                [t("Signal level"), f"{float(level):.0f} dB" if level is not None else ""],
+                [t("Messages heard"), str(v["messages"]) if v.get("messages") else ""],
+                [t("Heard by"), t("the AIS receiver on 162 MHz")]]
         return {
-            "kind": "ship", "kind_label": "Ship", "key": str(mmsi),
+            "kind": "ship", "kind_label": t("Ship"), "key": str(mmsi),
             "hold_s": float(self.settings.get("hold_s", 300)), "priority": 1,
-            "title": name or f"MMSI {mmsi}", "subtitle": subtitle,
-            "detail": detail, "detail2": f"{dist} {brg} of here",
+            "title": name or t("MMSI {mmsi}", mmsi=mmsi), "subtitle": subtitle,
+            "detail": detail, "detail2": t("{dist} {dir} of here", dist=dist, dir=brg),
             "route": "", "phase": phase, "tone": "info", "stats": "", "dst": round(nm, 1),
-            "photo": PHOTO, "photo_credit": PHOTO_CREDIT, "photo_link": None,
+            "photo": PHOTO, "photo_credit": t("small boat, illustration"), "photo_link": None,
             "timer_mode": "age", "timer_epoch": heard,
             "map": {"lat": lat, "lon": lon, "track": course if course is not None else heading, "gs": speed, "dst": round(nm, 1)},
             "details": [[k, val] for k, val in rows if val],

@@ -18,6 +18,7 @@ import requests
 
 from board.config import Config
 from board.geo import haversine_nm
+from board.i18n import t
 from board.tracker import Event
 
 log = logging.getLogger(__name__)
@@ -113,10 +114,11 @@ class Enricher:
         a = ev.data
         if a.get("from_airport"):
             return "dep"
-        text, _ = classify(ev, self.cfg)
-        if text.startswith("Departing"):
+        # The tone, not the text: the text is worded in the active language.
+        _, tone = classify(ev, self.cfg)
+        if tone == "departure":
             return "dep"
-        if text.startswith("Arriving"):
+        if tone == "arrival":
             return "arr"
         return None
 
@@ -246,7 +248,7 @@ class Enricher:
         if not found or found.get("none"):
             return {}
         return {"photo": found["photo"], "photo_fallback": found.get("photo_fallback"),
-                "photo_link": found.get("photo_link"), "photographer": f"Wikipedia, a {found['title']}", "photo_is_type": True,
+                "photo_link": found.get("photo_link"), "photographer": t("Wikipedia, a {title}", title=found["title"]), "photo_is_type": True,
                 "photo_key": f"type-{slug}"}
 
     def _type_photo_lookup(self, query: str | None, type_code: str | None = None) -> dict | None:
@@ -334,9 +336,9 @@ class Enricher:
             # The detector knows the train (Amtrak feed): use its details.
             status = []
             if d.get("next_stop"):
-                status.append(f"next {d['next_stop']}")
+                status.append(t("next {stop}", stop=d["next_stop"]))
             if d.get("delay_min") is not None:
-                status.append("on time" if d["delay_min"] <= 0 else f"{d['delay_min']} min late")
+                status.append(t("on time") if d["delay_min"] <= 0 else t("{m} min late", m=d["delay_min"]))
             info = {
                 "railroad": d["railroad"], "symbol": d.get("symbol"), "line": d.get("route"),
                 "direction": d.get("direction"), "origin_name": d.get("origin"),
@@ -358,12 +360,12 @@ class Enricher:
         }
         if d.get("source") == "eot":
             # The rear-end device says whether the train is rolling.
-            info["status"] = ("Passing now" if d.get("moving") else "Stopped on the line") if ev.tier == "near" else ""
+            info["status"] = (t("Passing now") if d.get("moving") else t("Stopped on the line")) if ev.tier == "near" else ""
         if trains:
-            t = trains[0]
-            info.update({"symbol": t.get("symbol"), "description": t.get("description"),
-                         "typical_power": t.get("typical_power")})
-            info.update(self._stock_photo(t, f"train-{t.get('symbol')}"))
+            train = trains[0]
+            info.update({"symbol": train.get("symbol"), "description": train.get("description"),
+                         "typical_power": train.get("typical_power")})
+            info.update(self._stock_photo(train, f"train-{train.get('symbol')}"))
         return info
 
     def _generic_info(self, ev: Event) -> dict:
@@ -388,8 +390,14 @@ class Enricher:
             from board.geo import bearing_deg, compass
             loc = self.cfg.location
             nm = haversine_nm(loc.lat, loc.lon, d["lat"], d["lon"])
-            dist = f"{nm * 1.852:.1f} km" if self.cfg.weather.units == "metric" else f"{nm * 1.1508:.1f} mi"
-            info["distance"] = f"{dist} {compass(bearing_deg(loc.lat, loc.lon, d['lat'], d['lon']))}" if nm >= 0.15 else "right here"
+            if nm < 0.15:
+                info["distance"] = t("right here")
+            else:
+                direction = compass(bearing_deg(loc.lat, loc.lon, d["lat"], d["lon"]))
+                if self.cfg.weather.units == "metric":
+                    info["distance"] = t("{n} km {direction}", n=f"{nm * 1.852:.1f}", direction=direction)
+                else:
+                    info["distance"] = t("{n} mi {direction}", n=f"{nm * 1.1508:.1f}", direction=direction)
         if d.get("photo"):
             slug = "bird-" + "".join(c if c.isalnum() else "-" for c in (d.get("name") or "bird").lower())
             path = self.photo_file(slug, d["photo"]) or (self.photo_file(slug, d["photo_fallback"]) if d.get("photo_fallback") else None)

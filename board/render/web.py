@@ -26,8 +26,10 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from board import config as cfgmod
+from board import i18n
 from board.config import Config
 from board.frame import Composer, tile_model
+from board.i18n import t
 from board.render import admin
 from board.render.admin import ICON_TAGS, _parse_receivers, _parse_settings, _raw_page
 from board.state import BoardState
@@ -48,7 +50,7 @@ SSE_DEBUG_ONLY = ("sightings", "uptime_s", "events")
 # the sun part changes every loop but is tiny, while the weather, sky and
 # details parts are large and change rarely. The client knows these names.
 SSE_ENV_KEYS = ("weather", "sky", "sun", "satellites", "flow", "sky_events", "next_up", "last", "units", "timezone",
-                "idle", "panel3", "mentions", "details", "upcoming", "nature", "receivers", "map", "santa")
+                "idle", "panel3", "mentions", "details", "upcoming", "nature", "receivers", "map", "santa", "lang")
 SSE_PING_S = 15
 STATIC_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml",
                 ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
@@ -387,9 +389,9 @@ def _handler(cfg: Config, state: BoardState):
                 if icao and admin.set_main_airport(cfg, icao):
                     cfgmod.reload_if_changed(cfg)
                     log.info("main airport is now %s", icao)
-                    self._redirect("/admin/location?moved=" + quote(f"{icao} is the main airport now."))
+                    self._redirect("/admin/location?moved=" + quote(t("{icao} is the main airport now.", icao=icao)))
                 else:
-                    self._redirect("/admin/location?moved=" + quote("Move failed: that airport is not in the list."))
+                    self._redirect("/admin/location?moved=" + quote(t("Move failed: that airport is not in the list.")))
                 return
             if self.path == "/admin/move":
                 length = int(self.headers.get("Content-Length") or 0)
@@ -404,11 +406,17 @@ def _handler(cfg: Config, state: BoardState):
                     cfgmod.reload_if_changed(cfg)
                     log.info("board moved to %s (%s, %s): %d airports, %s rail lines %s", found["display_name"], found["lat"], found["lon"],
                              len(found["airports"]), len(found["rail_lines"] or []), found["notes"])
-                    note = f"Moved to {found['display_name']}. Found {len(found['airports'])} airports" + \
-                           (f" and {len(found['rail_lines'])} rail lines." if found["rail_lines"] is not None else "; rail lookup failed, kept the old lines.") + \
-                           (" " + " ".join(found["notes"]) if found["notes"] else "")
+                    place, airports = found["display_name"], len(found["airports"])
+                    if found["rail_lines"] is not None:
+                        note = t("Moved to {place}. Found {airports} airports and {lines} rail lines.",
+                                 place=place, airports=airports, lines=len(found["rail_lines"]))
+                    else:
+                        note = t("Moved to {place}. Found {airports} airports; rail lookup failed, kept the old lines.",
+                                 place=place, airports=airports)
+                    if found["notes"]:
+                        note += " " + " ".join(found["notes"])
                 except Exception as e:
-                    note = f"Move failed: {e}"
+                    note = t("Move failed: {error}", error=e)
                     log.warning("move failed: %s", e)
                 self.send_response(303)
                 self.send_header("Location", "/admin/location?moved=" + quote(note))
@@ -467,6 +475,7 @@ def _handler(cfg: Config, state: BoardState):
                     if values:
                         cfgmod.save_settings(cfg, values)
                         cfgmod.reload_if_changed(cfg)
+                        i18n.activate(cfg.display.language)        # the reply and the next page render in the new language
                         log.info("settings saved and applied: %s", {f"{s}.{k}": v for (s, k), v in values.items()})
                     reply = {"ok": True, "summary": admin.page_intro(pid, cfg) if pid in admin.PAGES else "",
                              "values": {f"{s}.{k}": v for (s, k), v in values.items()}}
@@ -508,8 +517,8 @@ def _handler(cfg: Config, state: BoardState):
                 from board.sources.birds import BirdDetector
                 from board.config import place_name
                 d = {"key": f"sim-{int(time.time())}", "source": "simulated", "name": "Northern Cardinal",
-                     "sci_name": "Cardinalis cardinalis", "count": 2, "where": f"{place_name(cfg)} (simulated)",
-                     "when": "just now", "link": None}
+                     "sci_name": "Cardinalis cardinalis", "count": 2, "where": t("{place} (simulated)", place=place_name(cfg)),
+                     "when": t("just now"), "link": None}
                 d.update(BirdDetector(cfg)._photo("Northern Cardinal") or {})
                 state.simulate_bird(d)
                 self._send(200, b"ok", "text/plain")

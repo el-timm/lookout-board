@@ -1,7 +1,7 @@
 """Satellites over the location: what is crossing the sky right now and the
 next passes worth stepping outside for.
 
-Orbits (TLEs) come from Celestrak: the ISS by catalogue number and the
+Orbits (TLEs) come from Celestrak: the ISS by catalog number and the
 "visual" group of naked-eye satellites, of which a handful of well-known
 ones are kept (Tiangong, Hubble, Terra, ...). TLEs are fetched once a day
 into enrich.cache_dir and the cached file is used, however old, when the
@@ -25,6 +25,7 @@ import ephem
 import requests
 
 from board.config import Config
+from board.i18n import t
 from board.sun import clock, compass, local_tz, to_local
 
 log = logging.getLogger(__name__)
@@ -219,9 +220,9 @@ class SatelliteSource:
 def _date_label(start: datetime, now: datetime) -> str:
     days = (start.date() - now.date()).days
     if days == 0:
-        return "tonight" if start.hour >= 12 else "this morning"
+        return t("tonight") if start.hour >= 12 else t("this morning")
     if days == 1:
-        return "tomorrow"
+        return t("tomorrow")
     return start.strftime("%A")
 
 

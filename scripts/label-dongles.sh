@@ -48,7 +48,7 @@ if [ "${#label}" -gt 8 ] || ! printf '%s' "$label" | grep -Eq '^[A-Za-z0-9]+$'; 
   exit 1
 fi
 if [ "$current" = "$label" ]; then
-  echo "Already labelled $label. Nothing to do."
+  echo "Already labeled $label. Nothing to do."
   exit 0
 fi
 
@@ -60,7 +60,7 @@ echo
 echo "About to write serial $label to this dongle (rtl_eeprom -s $label)."
 printf 'Type y to continue: '
 read -r ok
-[ "$ok" = "y" ] || { echo "Cancelled."; exit 1; }
+[ "$ok" = "y" ] || { echo "Canceled."; exit 1; }
 # rtl_eeprom asks its own confirmation; answer it.
 printf 'y\n' | rtl_eeprom -s "$label"
 printf '%s\n' "$label" >> .cache/eeprom/labels.txt

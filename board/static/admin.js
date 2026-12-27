@@ -1,8 +1,18 @@
-/* The settings pages' behaviour: save a row the moment it changes, say the
+/* The settings pages' behavior: save a row the moment it changes, say the
    value in words under a slider, keep a slider and its number box together,
    and the small things (steppers, the No ceiling switch, the Remove switch).
    Plain ES2020, no modules, no libraries. Without this file every page is
    still a form with a Save button; with it the button is hidden. */
+
+// The language pack the page was served with (window.LANG, docs/languages.md):
+// t() is shared by every block in this file, so it sits outside them.
+const STRINGS = (window.LANG && window.LANG.strings) || {};
+function t(s, kw) {
+  let out = Object.prototype.hasOwnProperty.call(STRINGS, s) ? STRINGS[s] : s;
+  if (kw) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in kw ? String(kw[k]) : m));
+  return out;
+}
+
 (function () {
   'use strict';
   const $ = (sel, root) => (root || document).querySelector(sel);
@@ -26,43 +36,47 @@
   }
   function duration(s) {
     s = Math.round(s);
-    if (s < 60) return s + ' second' + (s === 1 ? '' : 's');
+    if (s < 60) return s === 1 ? t('{n} second', { n: s }) : t('{n} seconds', { n: s });
     const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
     const parts = [];
-    if (h) parts.push(h + ' hour' + (h === 1 ? '' : 's'));
-    if (m) parts.push(m + ' minute' + (m === 1 ? '' : 's'));
-    if (!h && s % 60) parts.push((s % 60) + ' seconds');
+    if (h) parts.push(h === 1 ? t('{n} hour', { n: h }) : t('{n} hours', { n: h }));
+    if (m) parts.push(m === 1 ? t('{n} minute', { n: m }) : t('{n} minutes', { n: m }));
+    if (!h && s % 60) parts.push(t('{n} seconds', { n: s % 60 }));
     return parts.join(' ');
-  }
-  function approach(nm) {                   // an airliner on approach at about 140 knots
-    const s = nm * 3600 / 140;
-    return s < 120 ? 'about ' + (Math.round(s / 5) * 5) + ' seconds' : 'about ' + duration(Math.round(s / 30) * 30);
   }
   function covers(nm, knots) {              // how long something at a steady speed takes to cover a distance
     const s = nm * 3600 / knots;
-    return s < 120 ? 'about ' + (Math.round(s / 5) * 5) + ' seconds' : 'about ' + duration(Math.round(s / 30) * 30);
+    return s < 120 ? t('about {n} seconds', { n: Math.round(s / 5) * 5 }) : t('about {duration}', { duration: duration(Math.round(s / 30) * 30) });
   }
+  function approach(nm) {                   // an airliner on approach at about 140 knots
+    return covers(nm, 140);
+  }
+  const miles = (nm) => num(nm * 1.15078), km = (nm) => num(nm * 1.852);
   const PREVIEWS = {
-    distance_nm: (v) => `about ${num(v * 1.15078)} miles, ${num(v * 1.852)} km; an airliner on approach covers it in ${approach(v)}`,
-    distance_nm_train: (v) => `about ${num(v * 1.15078)} miles, ${num(v * 1.852)} km; a train at 60 mph covers it in ${covers(v, 52)}`,
-    distance_nm_boat: (v) => `about ${num(v * 1.15078)} miles, ${num(v * 1.852)} km; a boat at 7 knots covers it in ${covers(v, 7)}`,
-    distance_nm_plain: (v) => `about ${num(v * 1.15078)} miles, ${num(v * 1.852)} km`,
-    distance_km: (v) => `about ${num(v / 1.609344)} miles, ${num(v / 1.852)} nm`,
-    distance_mi: (v) => `about ${num(v * 1.609344)} km, ${num(v / 1.15078)} nm`,
-    altitude_ft: (v) => `about ${num(Math.round(v * 0.3048 / 10) * 10, 0)} m; airliners cruise at 30,000 to 40,000 ft`,
+    distance_nm: (v) => t('about {mi} miles, {km} km; an airliner on approach covers it in {time}', { mi: miles(v), km: km(v), time: approach(v) }),
+    distance_nm_train: (v) => t('about {mi} miles, {km} km; a train at 60 mph covers it in {time}', { mi: miles(v), km: km(v), time: covers(v, 52) }),
+    distance_nm_boat: (v) => t('about {mi} miles, {km} km; a boat at 7 knots covers it in {time}', { mi: miles(v), km: km(v), time: covers(v, 7) }),
+    distance_nm_plain: (v) => t('about {mi} miles, {km} km', { mi: miles(v), km: km(v) }),
+    distance_km: (v) => t('about {mi} miles, {nm} nm', { mi: num(v / 1.609344), nm: num(v / 1.852) }),
+    distance_mi: (v) => t('about {km} km, {nm} nm', { km: num(v * 1.609344), nm: num(v / 1.15078) }),
+    altitude_ft: (v) => t('about {m} m; airliners cruise at 30,000 to 40,000 ft', { m: num(Math.round(v * 0.3048 / 10) * 10, 0) }),
     seconds: (v) => duration(v),
-    minutes: (v) => `${num(v)} minute${v === 1 ? '' : 's'} of warning`,
-    days: (v) => v < 7 ? `${num(v, 0)} day${v === 1 ? '' : 's'}` : v < 60 ? `about ${num(Math.round(v / 7), 0)} week${Math.round(v / 7) === 1 ? '' : 's'}` : `about ${num(Math.round(v / 30), 0)} months`,
-    db: () => 'lower if trains show late, higher if they show while still far off',
-    nature_others: (v) => v <= 0 ? 'only the favourite kind' : v >= 6 ? 'no limit: the six newest reports of any kind' : `up to ${num(v, 0)} of the 6 cards; the favourite kind fills the rest`,
-    magnitude: (v) => v < 2 ? 'below 2 almost nobody notices a quake' : v < 2.5 ? 'about the smallest anyone notices' : v < 4 ? 'cuts the quarry blasts; felt near the epicentre' : 'felt across the region',
+    minutes: (v) => v === 1 ? t('{n} minute of warning', { n: num(v) }) : t('{n} minutes of warning', { n: num(v) }),
+    days: (v) => {
+      if (v < 7) return v === 1 ? t('{n} day', { n: num(v, 0) }) : t('{n} days', { n: num(v, 0) });
+      if (v < 60) { const w = Math.round(v / 7); return w === 1 ? t('about {n} week', { n: num(w, 0) }) : t('about {n} weeks', { n: num(w, 0) }); }
+      return t('about {n} months', { n: num(Math.round(v / 30), 0) });
+    },
+    db: () => t('lower if trains show late, higher if they show while still far off'),
+    nature_others: (v) => v <= 0 ? t('only the favorite kind') : v >= 6 ? t('no limit: the six newest reports of any kind') : t('up to {n} of the 6 cards; the favorite kind fills the rest', { n: num(v, 0) }),
+    magnitude: (v) => v < 2 ? t('below 2 almost nobody notices a quake') : v < 2.5 ? t('about the smallest anyone notices') : v < 4 ? t('cuts the quarry blasts; felt near the epicenter') : t('felt across the region'),
   };
   function preview(p) {
     const box = document.getElementById(p.dataset.for);
     if (!box) return;
     const v = parseFloat(box.value);
     if (box.disabled || box.value === '' || isNaN(v)) { p.textContent = box.disabled ? '' : ''; return; }
-    if (p.dataset.zero === 'off' && v === 0) { p.textContent = 'Off'; return; }
+    if (p.dataset.zero === 'off' && v === 0) { p.textContent = t('Off'); return; }
     const f = PREVIEWS[p.dataset.preview];
     p.textContent = f ? f(v) : '';
   }
@@ -87,16 +101,16 @@
       box.dispatchEvent(new Event('change', { bubbles: true }));
     });
   });
-  $$('.none').forEach((t) => {
-    const box = document.getElementById(t.dataset.for);
-    const slider = $(`.slider[data-for="${t.dataset.for}"]`);
+  $$('.none').forEach((sw) => {
+    const box = document.getElementById(sw.dataset.for);
+    const slider = $(`.slider[data-for="${sw.dataset.for}"]`);
     const apply = () => {
-      box.disabled = t.checked;
-      if (slider) slider.disabled = t.checked;
-      if (!t.checked && box.value === '') { box.value = slider ? slider.value : (box.min || '0'); }
+      box.disabled = sw.checked;
+      if (slider) slider.disabled = sw.checked;
+      if (!sw.checked && box.value === '') { box.value = slider ? slider.value : (box.min || '0'); }
       refresh(box);
     };
-    t.addEventListener('change', apply);
+    sw.addEventListener('change', apply);
   });
   function refresh(box) {
     $$(`.preview[data-for="${box.id}"]`).forEach(preview);
@@ -140,20 +154,24 @@
     try {
       const r = await fetch('/admin/set', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
       const j = await r.json();
-      if (!j.ok) { mark(row, false, j.message || 'Not saved'); say('Not saved. ' + (j.message || ''), true); return; }
+      if (!j.ok) {
+        mark(row, false, j.message || t('Not saved'));
+        say(j.message ? t('Not saved. {message}', { message: j.message }) : t('Not saved.'), true);
+        return;
+      }
       mark(row, true);
       const intro = $('#intro');
       if (intro && j.summary) intro.innerHTML = j.summary;
-      say('Saved. The board applies it within a few seconds.');
+      say(t('Saved. The board applies it within a few seconds.'));
       // A key just saved or removed: the badge and the box follow.
       $$('.badge', row).forEach((b) => {
         const name = $('input[type=password]', row);
-        if (name && name.name in j.values) { const set = !!j.values[name.name]; b.textContent = set ? 'Set' : 'Not set'; b.classList.toggle('ok', set); name.value = ''; }
+        if (name && name.name in j.values) { const set = !!j.values[name.name]; b.textContent = set ? t('Set') : t('Not set'); b.classList.toggle('ok', set); name.value = ''; }
       });
-      $$('input[name$=".remove"]', row).forEach((t) => { if (t.name.replace(/\.remove$/, '') in j.values && !j.values[t.name.replace(/\.remove$/, '')]) t.closest('label').hidden = true; });
+      $$('input[name$=".remove"]', row).forEach((sw) => { if (sw.name.replace(/\.remove$/, '') in j.values && !j.values[sw.name.replace(/\.remove$/, '')]) sw.closest('label').hidden = true; });
     } catch (e) {
-      mark(row, false, 'The board did not answer. Check it is running, then try again.');
-      say('Not saved: the board did not answer.', true);
+      mark(row, false, t('The board did not answer. Check it is running, then try again.'));
+      say(t('Not saved: the board did not answer.'), true);
     }
   }
   forms.forEach((f) => {
@@ -180,30 +198,32 @@
   const navStatus = $('#navstatus');
   const onHome = !!$('#card-board');
   if (!navStatus && !onHome) return;
-  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
-  function fmtMin(m) { return (Number.isInteger(m) ? m : Math.round(m * 10) / 10).toLocaleString() + ' min'; }
+  function fmtMin(m) { return t('{n} min', { n: (Number.isInteger(m) ? m : Math.round(m * 10) / 10).toLocaleString() }); }
   // The same lines board/render/admin.py's update_lines() renders first.
   function updateLines(u) {
     const out = [];
     if (u.version) {
       const d = new Date(u.version.date * 1000);
       const when = d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(' AM', ' am').replace(' PM', ' pm');
-      out.push(`<div class="line">Version <b>${esc(u.version.short)}</b>, ${esc(when)}</div>`);
+      out.push('<div class="line">' + t('Version {version}, {when}', { version: '<b>' + esc(u.version.short) + '</b>', when: esc(when) }) + '</div>');
     }
     let tone = { failed: 'err', error: 'warn', restart_pending: 'ok', updating: 'ok' }[u.phase] || '';
     if (u.behind && u.phase === 'idle') tone = u.can_update ? 'ok' : 'warn';
     out.push(`<div class="line update ${tone}">${esc(u.text || '')}</div>`);
-    if (u.titles && u.titles.length) out.push('<ul class="changes">' + u.titles.map((t) => `<li>${esc(t)}</li>`).join('') + '</ul>');
-    if (u.install_changed) out.push('<div class="line small warn">This update changes the install script; run scripts/install-pi.sh once after it.</div>');
+    if (u.titles && u.titles.length) out.push('<ul class="changes">' + u.titles.map((title) => `<li>${esc(title)}</li>`).join('') + '</ul>');
+    if (u.install_changed) out.push('<div class="line small warn">' + esc(t('This update changes the install script; run scripts/install-pi.sh once after it.')) + '</div>');
     if (u.checked_ago != null && ['idle', 'failed', 'error'].includes(u.phase)) {
       const a = u.checked_ago;
-      const ago = a < 90 ? 'just now' : a < 3600 ? Math.floor(a / 60) + ' min ago' : Math.floor(a / 3600) + ' h ago';
-      out.push(`<div class="line small">Checked ${ago}; ${esc(u.mode)}${u.mode !== 'off' ? ', every ' + esc(fmtMin(u.every_min)) : ''}. <a href="/admin/advanced">Change</a></div>`);
+      const when = a < 90 ? t('just now') : a < 3600 ? t('{m} min ago', { m: Math.floor(a / 60) }) : t('{h} h ago', { h: Math.floor(a / 3600) });
+      const checked = u.mode !== 'off'
+        ? t('Checked {when}; {mode}, every {every}.', { when: when, mode: esc(u.mode), every: esc(fmtMin(u.every_min)) })
+        : t('Checked {when}; {mode}.', { when: when, mode: esc(u.mode) });
+      out.push(`<div class="line small">${checked} <a href="/admin/advanced">${esc(t('Change'))}</a></div>`);
     }
     const buttons = [];
-    if (u.can_update && u.mode !== 'automatic') buttons.push('<button type="button" class="primary" data-update="now">Update now</button>');
-    if (u.can_check) buttons.push('<button type="button" data-update="check">Check now</button>');
-    if (u.can_restart) buttons.push(`<button type="button" ${u.ahead ? 'class="primary" ' : ''}data-update="restart">Restart</button>`);
+    if (u.can_update && u.mode !== 'automatic') buttons.push('<button type="button" class="primary" data-update="now">' + esc(t('Update now')) + '</button>');
+    if (u.can_check) buttons.push('<button type="button" data-update="check">' + esc(t('Check now')) + '</button>');
+    if (u.can_restart) buttons.push(`<button type="button" ${u.ahead ? 'class="primary" ' : ''}data-update="restart">${esc(t('Restart'))}</button>`);
     if (buttons.length) out.push('<div class="buttons">' + buttons.join('') + '</div>');
     return out.join('');
   }
@@ -214,7 +234,7 @@
       const b = ev.target.closest('button[data-update]');
       if (!b) return;
       b.disabled = true;
-      b.textContent = { now: 'Updating...', check: 'Checking...', restart: 'Restarting...' }[b.dataset.update];
+      b.textContent = { now: t('Updating...'), check: t('Checking...'), restart: t('Restarting...') }[b.dataset.update];
       try { await fetch('/admin/update/' + b.dataset.update, { method: 'POST' }); } catch (e) { /* the next poll says */ }
       setTimeout(poll, 1500);
       setTimeout(() => { b.disabled = false; }, 4000);
@@ -222,28 +242,29 @@
   }
   function render(s) {
     const online = !!(s && s.online);
+    const word = esc(online ? t('Online') : t('Offline'));
     if (navStatus) {
-      navStatus.innerHTML = `<span class="state"><span class="dot ${online ? 'ok' : 'err'}"></span>${online ? 'Online' : 'Offline'}</span>` + (s ? `<br>up ${esc(s.uptime)}` : '');
+      navStatus.innerHTML = `<span class="state"><span class="dot ${online ? 'ok' : 'err'}"></span>${word}</span>` + (s ? '<br>' + t('up {uptime}', { uptime: esc(s.uptime) }) : '');
     }
     if (!onHome) return;
     const on = $('[data-status="online"]');
-    if (on) on.innerHTML = `<span class="dot ${online ? 'ok' : 'err'}"></span>${online ? 'Online' : 'Offline'}`;
+    if (on) on.innerHTML = `<span class="dot ${online ? 'ok' : 'err'}"></span>${word}`;
     if (!s) return;
     const up = $('[data-status="uptime"]'); if (up) up.textContent = s.uptime;
     const rx = $('[data-status="receivers"]');
     if (rx) {
       rx.innerHTML = s.receivers.length
         ? s.receivers.map((r) => `<div class="rxrow"><span class="state"><span class="dot ${esc(r.dot)}"></span>${esc(r.word)}</span><b>${esc(r.device)}</b> <span>${esc(r.label)}</span></div>`).join('')
-        : `<div class="line">${s.library ? 'No dongles: public feeds and the Amtrak tracker.' : 'No librtlsdr, so no dongle can be seen.'}</div>`;
+        : `<div class="line">${esc(s.library ? t('No dongles: public feeds and the Amtrak tracker.') : t('No librtlsdr, so no dongle can be seen.'))}</div>`;
     }
     const last = $('[data-status="last"]');
     if (last) {
       last.innerHTML = s.last
         ? `<div class="big">${esc(s.last.title)}</div><div class="line">${esc(s.last.subtitle)}</div><div class="line">${esc(s.last.ago)}</div>`
-        : '<div class="line">Nothing yet since the board started.</div>';
+        : '<div class="line">' + esc(t('Nothing yet since the board started.')) + '</div>';
     }
     const tiles = $('[data-status="tiles"]');
-    if (tiles) tiles.textContent = s.tiles ? 'On screen now: ' + plural(s.tiles, 'tile') : 'On screen now: quiet';
+    if (tiles) tiles.textContent = !s.tiles ? t('On screen now: quiet') : s.tiles === 1 ? t('On screen now: {n} tile', { n: s.tiles }) : t('On screen now: {n} tiles', { n: s.tiles });
     const upd = $('[data-status="update"]');
     if (upd && s.update && !upd.querySelector('button:disabled')) upd.innerHTML = updateLines(s.update);
   }
@@ -277,27 +298,28 @@
     const addr = $('#address'), note = $('#here-note'), go = $('#move-go');
     const tlsPort = parseInt(form.dataset.tlsPort || '0', 10);
     form.addEventListener('submit', (e) => {
-      if (!addr.value.trim()) { e.preventDefault(); note.textContent = 'Type an address, or use this device\'s location.'; return; }
-      go.textContent = 'Finding airports and rail lines...'; go.disabled = true;
+      if (!addr.value.trim()) { e.preventDefault(); note.textContent = t("Type an address, or use this device's location."); return; }
+      go.textContent = t('Finding airports and rail lines...'); go.disabled = true;
     });
     $('#here').addEventListener('click', () => {
       if (addr.value.trim()) { form.requestSubmit(); return; }           // a typed address takes priority
       if (!window.isSecureContext || !navigator.geolocation) {
         if (tlsPort && location.protocol !== 'https:') {
           const url = 'https://' + location.hostname + ':' + tlsPort + '/admin/location';
-          note.innerHTML = 'Browsers only share a location with a secure page. Open <a href="' + url + '">' + url + '</a>, accept the board\'s own certificate once, and tap again.';
+          note.innerHTML = t("Browsers only share a location with a secure page. Open {link}, accept the board's own certificate once, and tap again.",
+            { link: '<a href="' + url + '">' + url + '</a>' });
         } else {
-          note.textContent = 'This browser will not share its location with the board.';
+          note.textContent = t('This browser will not share its location with the board.');
         }
         return;
       }
-      note.textContent = 'Asking for the location...';
+      note.textContent = t('Asking for the location...');
       navigator.geolocation.getCurrentPosition((pos) => {
         addr.value = pos.coords.latitude.toFixed(5) + ', ' + pos.coords.longitude.toFixed(5);
-        note.textContent = 'Moving the board to ' + addr.value + '...';
+        note.textContent = t('Moving the board to {where}...', { where: addr.value });
         form.requestSubmit();
       }, (err) => {
-        note.textContent = err.code === 1 ? 'Location permission was refused.' : 'Could not get a location (' + err.message + ').';
+        note.textContent = err.code === 1 ? t('Location permission was refused.') : t('Could not get a location ({error}).', { error: err.message });
       }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
     });
   }
@@ -308,9 +330,9 @@
       try {
         const r = await fetch('/simulate/' + b.dataset.simulate, { method: 'POST' });
         const text = await r.text();
-        say(r.ok && text === 'ok' ? 'Sent. Watch the screen.' : 'Nothing to simulate right now.', !r.ok);
+        say(r.ok && text === 'ok' ? t('Sent. Watch the screen.') : t('Nothing to simulate right now.'), !r.ok);
       } catch (e) {
-        say('The board did not answer.', true);
+        say(t('The board did not answer.'), true);
       }
       setTimeout(() => { b.disabled = false; }, 1500);
     });

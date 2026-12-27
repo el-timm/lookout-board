@@ -21,6 +21,8 @@ from __future__ import annotations
 import time
 from datetime import datetime, timedelta, timezone
 
+from board.i18n import t
+
 try:
     from zoneinfo import ZoneInfo
 except ImportError:          # pragma: no cover
@@ -62,7 +64,6 @@ STOPS = [
     ("Seattle", "United States", 47.61, -122.33), ("Vancouver", "Canada", 49.28, -123.12), ("Anchorage", "United States", 61.22, -149.9),
     ("Honolulu", "United States", 21.31, -157.86), ("Pago Pago", "American Samoa", -14.28, -170.7),
 ]
-NORTH_POLE = ("North Pole", "", 90.0, 0.0)
 WORLD_PEOPLE = 8.1e9
 
 
@@ -79,12 +80,14 @@ def route(cfg, now: float | None = None) -> dict:
     midnight falls in the sweep, so the Pacific islands west of the date line
     come first and American Samoa, on the other side of it, last.
     """
-    t = datetime.fromtimestamp(now or time.time(), tz=timezone.utc)
-    year = _year_for(t)
+    utc_now = datetime.fromtimestamp(now or time.time(), tz=timezone.utc)
+    year = _year_for(utc_now)
     midnight_utc = datetime(year, 12, 25, 0, 0, tzinfo=timezone.utc)
     start = midnight_utc - timedelta(hours=14)        # midnight at UTC+14, Kiritimati: the first place in the world
     end = midnight_utc + timedelta(hours=12)          # midnight at UTC-12, the last
     loc = cfg.location
+    home = loc.label or t("Home")
+    pole = t("North Pole")
     stops = []
     for name, country, lat, lon in STOPS:
         route_lon = lon
@@ -105,18 +108,18 @@ def route(cfg, now: float | None = None) -> dict:
     if home_at is None:
         home_at = start + timedelta(hours=(180 - loc.lon) / 15)
     home_route_lon = -(home_at - midnight_utc).total_seconds() / 3600 * 15
-    stops.append((home_route_lon, loc.label or "Home", "", loc.lat, loc.lon))
+    stops.append((home_route_lon, home, "", loc.lat, loc.lon))
     stops.sort(key=lambda s: -s[0])
-    out = [{"name": NORTH_POLE[0], "country": "", "lat": 90.0, "lon": 0.0, "at_epoch": int(start.timestamp()), "pole": True}]
+    out = [{"name": pole, "country": "", "lat": 90.0, "lon": 0.0, "at_epoch": int(start.timestamp()), "pole": True}]
     for route_lon, name, country, lat, lon in stops:
         at = midnight_utc - timedelta(hours=route_lon / 15)       # local midnight by longitude
-        if name == (loc.label or "Home"):
+        if name == home:
             at = home_at
         out.append({"name": name, "country": country, "lat": lat, "lon": lon, "at_epoch": int(at.timestamp()),
-                    "home": name == (loc.label or "Home")})
-    out.append({"name": NORTH_POLE[0], "country": "", "lat": 90.0, "lon": 0.0, "at_epoch": int(end.timestamp()), "pole": True})
+                    "home": name == home})
+    out.append({"name": pole, "country": "", "lat": 90.0, "lon": 0.0, "at_epoch": int(end.timestamp()), "pole": True})
     return {"year": year, "start_epoch": int(start.timestamp()), "end_epoch": int(end.timestamp()),
-            "home_epoch": int(home_at.timestamp()), "home": [loc.lat, loc.lon], "home_label": loc.label or "Home",
+            "home_epoch": int(home_at.timestamp()), "home": [loc.lat, loc.lon], "home_label": home,
             "people": WORLD_PEOPLE, "stops": out}
 
 
@@ -132,10 +135,10 @@ class SantaSource:
         if not self.cfg.display.santa:
             return None
         now = time.time()
-        t = datetime.fromtimestamp(now, tz=timezone.utc)
-        if not (t.month == 12 and t.day in (24, 25, 26)):
+        utc_now = datetime.fromtimestamp(now, tz=timezone.utc)
+        if not (utc_now.month == 12 and utc_now.day in (24, 25, 26)):
             return None                          # nothing to push for most of the year
-        key = (_year_for(t), self.cfg.location.lat, self.cfg.location.lon, self.cfg.location.timezone)
+        key = (_year_for(utc_now), self.cfg.location.lat, self.cfg.location.lon, self.cfg.location.timezone)
         if self._key != key:
             self._route = route(self.cfg, now)
             self._key = key

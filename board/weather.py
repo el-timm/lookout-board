@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 from board.config import Config
+from board.i18n import t
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +45,8 @@ RAIN_SLOTS = 8
 RAIN_SLOT_MIN = 15
 WET_MM = 0.1
 
-# US AQI bands: (upper bound inclusive, category, colour).
+# US AQI bands: (upper bound inclusive, category, color). The category is
+# translated where it is looked up (_aqi_band), never here.
 AQI_BANDS = [
     (50, "Good", "#4caf50"),
     (100, "Moderate", "#ffd54a"),
@@ -57,7 +59,8 @@ POLLEN = ("alder", "birch", "grass", "mugwort", "olive", "ragweed")
 # Most serious first, for sorting NWS alerts.
 SEVERITY_RANK = {"Extreme": 0, "Severe": 1, "Moderate": 2, "Minor": 3, "Unknown": 4}
 
-# WMO weather interpretation codes, as Open-Meteo returns them.
+# WMO weather interpretation codes, as Open-Meteo returns them. The words are
+# translated where a code is looked up (_wmo_text), never here.
 WMO = {
     0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast",
     45: "Fog", 48: "Freezing fog",
@@ -70,6 +73,12 @@ WMO = {
     85: "Snow showers", 86: "Snow showers",
     95: "Thunderstorm", 96: "Thunderstorm, hail", 99: "Thunderstorm, hail",
 }
+# The Moon's phase names, in the source language: moon_phase() answers with
+# these so the code can read them (waxing or waning); the screen gets t(name).
+# The four principal phases are instants, named within about 0.6 day either
+# side; the rest of the time it is one of the in-between names, by quarter.
+MOON_PHASE_EXACT = ((0.0, "New moon"), (0.25, "First quarter"), (0.5, "Full moon"), (0.75, "Last quarter"), (1.0, "New moon"))
+MOON_PHASE_BETWEEN = ("Waxing crescent", "Waxing gibbous", "Waning gibbous", "Waning crescent")
 
 
 def _nws_code(icon_url: str, pop) -> int | None:
@@ -98,25 +107,17 @@ def _nws_code(icon_url: str, pop) -> int | None:
 
 
 def moon_phase(when: datetime | None = None) -> tuple[str, int]:
-    """(phase name, percent illuminated) for a UTC datetime."""
+    """(phase name in the source language, percent illuminated) for a UTC datetime."""
     when = when or datetime.now(timezone.utc)
     known_new = datetime(2000, 1, 6, 18, 14, tzinfo=timezone.utc)
     synodic = 29.530588853
     age = ((when - known_new).total_seconds() / 86400) % synodic
     frac = age / synodic
     lit = int(round((1 - math.cos(2 * math.pi * frac)) / 2 * 100))
-    # The four principal phases are instants; call them by name within about
-    # 0.6 day either side, and use the in-between names the rest of the time.
-    for exact, name in ((0.0, "New moon"), (0.25, "First quarter"), (0.5, "Full moon"), (0.75, "Last quarter"), (1.0, "New moon")):
+    for exact, name in MOON_PHASE_EXACT:
         if abs(frac - exact) < 0.02:
             return name, lit
-    if frac < 0.25:
-        return "Waxing crescent", lit
-    if frac < 0.5:
-        return "Waxing gibbous", lit
-    if frac < 0.75:
-        return "Waning gibbous", lit
-    return "Waning crescent", lit
+    return MOON_PHASE_BETWEEN[int(frac * 4)], lit
 
 
 class WeatherSource:
@@ -192,22 +193,26 @@ class WeatherSource:
         for i, date in enumerate(daily.get("time", [])):
             d = datetime.fromisoformat(date)
             days.append({
-                "day": "Today" if i == 0 else d.strftime("%a"), "date": date,
-                "text": WMO.get(daily["weather_code"][i], "?"),
+                "day": t("Today") if i == 0 else d.strftime("%a"), "date": date,
+                "text": _wmo_text(daily["weather_code"][i]),
                 "hi": int(round(daily["temperature_2m_max"][i])),
                 "lo": int(round(daily["temperature_2m_min"][i])),
                 "rain": daily.get("precipitation_probability_max", [None] * 9)[i],
             })
         phase, lit = moon_phase()
+        waxing = "axing" in phase or phase in ("New moon", "First quarter")
         for d, code in zip(days, daily.get("weather_code", [])):
             d["code"] = code
-        source = "Open-Meteo best match" if choice in ("auto", "best_match") else f"Open-Meteo, {choice.split('_')[0].upper()} model"
+        if choice in ("auto", "best_match"):
+            source = t("Open-Meteo best match")
+        else:
+            source = t("Open-Meteo, {model} model", model=choice.split("_")[0].upper())
         if choice in ("auto", "nws"):
             nws_days = self._fetch_nws_days(days)
             if nws_days:
-                days, source = nws_days, "the National Weather Service"
+                days, source = nws_days, t("the National Weather Service")
             elif choice == "nws":
-                source = "Open-Meteo best match (the Weather Service did not answer)"
+                source = t("Open-Meteo best match (the Weather Service did not answer)")
         temp = cur.get("temperature_2m", 0)
         cold = temp <= (34 if imperial else 1)
         uv_max = daily.get("uv_index_max", [None])[0]
@@ -220,7 +225,7 @@ class WeatherSource:
             "unit": unit,
             "code": cur.get("weather_code"),
             "is_day": bool(cur.get("is_day", 1)),
-            "text": WMO.get(cur.get("weather_code"), "?"),
+            "text": _wmo_text(cur.get("weather_code")),
             "humidity": cur.get("relative_humidity_2m"),
             "wind": int(round(cur.get("wind_speed_10m", 0))),
             "wind_unit": wind_unit,
@@ -232,9 +237,9 @@ class WeatherSource:
             "forecast_source": source,
             # Today's hourly temperature and rain chance, for the small graph.
             "hourly": _hourly_today(j.get("hourly", {}), cur.get("time")),
-            "moon": phase,
+            "moon": t(phase),
             "moon_lit": lit,
-            "moon_waxing": "axing" in phase or phase in ("New moon", "First quarter"),
+            "moon_waxing": waxing,
             "fetched": time.time(),
         }
 
@@ -298,7 +303,7 @@ class WeatherSource:
             # The first entry can be tonight only (the day period has passed):
             # take today's high and wording from Open-Meteo so the card is whole.
             days.append({
-                "day": "Today" if i == 0 else d.strftime("%a"), "date": date,
+                "day": t("Today") if i == 0 else d.strftime("%a"), "date": date,
                 "text": e.get("text") or e.get("night_text") or f.get("text", ""),
                 "hi": e.get("hi") if e.get("hi") is not None else f.get("hi"),
                 "lo": e.get("lo") if e.get("lo") is not None else f.get("lo"),
@@ -391,11 +396,12 @@ def weather_tile(w: dict, cfg: Config) -> dict:
         "photo": None, "photo_credit": None, "photo_link": None, "photo_path": None,
         "title": f"{w['temp']}{w['unit']}",
         "subtitle": w["text"],
-        "detail": f"Feels {w['feels']}{w['unit']}  Wind {w['wind']} {w['wind_unit']} {w['wind_dir']}  Humidity {w['humidity']}%",
-        "detail2": f"Sunrise {w['sunrise']}  Sunset {w['sunset']}",
+        "detail": t("Feels {feels}{unit}  Wind {wind} {wind_unit} {wind_dir}  Humidity {humidity}%", feels=w["feels"], unit=w["unit"],
+                    wind=w["wind"], wind_unit=w["wind_unit"], wind_dir=w["wind_dir"], humidity=w["humidity"]),
+        "detail2": t("Sunrise {sunrise}  Sunset {sunset}", sunrise=w["sunrise"], sunset=w["sunset"]),
         "route": forecast,
         "route_known": True,
-        "phase": f"{w['moon']}, {w['moon_lit']}% lit",
+        "phase": t("{phase}, {lit}% lit", phase=w["moon"], lit=w["moon_lit"]),
         "tone": "info",
         "stats": "",
         "stats_short": "",
@@ -425,12 +431,18 @@ def _as_int(value) -> int | None:
     return None if value is None else int(round(value))
 
 
+def _wmo_text(code) -> str:
+    """The weather words for a WMO code, in the active language; "?" for a code the table lacks."""
+    text = WMO.get(code)
+    return t(text) if text else "?"
+
+
 def _aqi_band(aqi: int) -> tuple[str, str]:
-    """(category, colour) for a US AQI value."""
+    """(category in the active language, color) for a US AQI value."""
     for upper, category, color in AQI_BANDS:
         if aqi <= upper:
-            return category, color
-    return AQI_BANDS[-1][1:]
+            break
+    return t(category), color
 
 
 def _hourly_today(hourly: dict, now_iso: str | None) -> list[list]:
@@ -441,9 +453,9 @@ def _hourly_today(hourly: dict, now_iso: str | None) -> list[list]:
     amount = hourly.get("precipitation") or [None] * len(times)
     day = (now_iso or "")[:10]
     out = []
-    for t, temp, pr, am in zip(times, temps, rain, amount):
-        if t[:10] == day and temp is not None:
-            out.append([float(t[11:13]) + float(t[14:16]) / 60, round(float(temp)),
+    for when, temp, pr, am in zip(times, temps, rain, amount):
+        if when[:10] == day and temp is not None:
+            out.append([float(when[11:13]) + float(when[14:16]) / 60, round(float(temp)),
                         int(pr) if pr is not None else None, round(float(am), 2) if am is not None else None])
     return out
 
@@ -462,9 +474,9 @@ def _rain_soon(minutely: dict, now_iso: str | None, snow: bool = False) -> dict 
     if not slots:
         return None
     wet = [p is not None and p > WET_MM for _, p in slots]
-    what = "snow" if snow else "rain"
+    hours = RAIN_SLOTS * RAIN_SLOT_MIN // 60
     if not any(wet):
-        return {"state": "dry", "in_min": None, "for_min": 0, "text": f"dry next {RAIN_SLOTS * RAIN_SLOT_MIN // 60} h", "snow": snow}
+        return {"state": "dry", "in_min": None, "for_min": 0, "text": t("dry next {h} h", h=hours), "snow": snow}
     first = wet.index(True)
     run = 0
     for w in wet[first:]:
@@ -472,7 +484,13 @@ def _rain_soon(minutely: dict, now_iso: str | None, snow: bool = False) -> dict 
             break
         run += 1
     in_min, for_min = first * RAIN_SLOT_MIN, run * RAIN_SLOT_MIN
+    # Whole sentences per case (snow or rain, the full two hours or a run of
+    # minutes), so a language pack can order each one its own way.
     if first == 0:
-        span = "2 h" if first + run >= RAIN_SLOTS else f"{for_min} min"
-        return {"state": "raining", "in_min": 0, "for_min": for_min, "text": f"{what} for next {span}", "snow": snow}
-    return {"state": "starting", "in_min": in_min, "for_min": for_min, "text": f"{what} in {in_min} min", "snow": snow}
+        if first + run >= RAIN_SLOTS:
+            text = t("snow for next {h} h", h=hours) if snow else t("rain for next {h} h", h=hours)
+        else:
+            text = t("snow for next {m} min", m=for_min) if snow else t("rain for next {m} min", m=for_min)
+        return {"state": "raining", "in_min": 0, "for_min": for_min, "text": text, "snow": snow}
+    text = t("snow in {m} min", m=in_min) if snow else t("rain in {m} min", m=in_min)
+    return {"state": "starting", "in_min": in_min, "for_min": for_min, "text": text, "snow": snow}

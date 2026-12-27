@@ -16,6 +16,7 @@ from PIL import BdfFontFile, Image, ImageDraw, ImageFont
 
 from board.config import Config
 from board.geo import compass
+from board.i18n import t
 from board.phase import classify
 from board.tracker import Event
 
@@ -56,14 +57,14 @@ def tile_model(ev: Event, cfg: Config, dim: bool = False) -> dict:
             at = ev.last_seen + cpa
         else:
             at = ev.min_dst_at or ev.last_seen + (cpa or 0)
-        t = at - now
-        if t > 0:
-            timer, timer_short = f"overhead in {mmss(t)}", f"+{mmss(t)}"
+        left = at - now
+        if left > 0:
+            timer, timer_short = t("overhead in {t}", t=mmss(left)), f"+{mmss(left)}"
         else:
-            timer, timer_short = f"passed {mmss(-t)} ago", f"-{mmss(-t)}"
+            timer, timer_short = t("passed {t} ago", t=mmss(-left)), f"-{mmss(-left)}"
         timer_mode, timer_epoch = "cpa", at
     elif ev.tier == "soon":
-        timer = timer_short = f"in {ev.data.get('eta_min', 0)} min"
+        timer = timer_short = t("in {min} min", min=ev.data.get('eta_min', 0))
         timer_mode, timer_epoch = "eta", ev.last_seen + ev.data.get("eta_min", 0) * 60
     elif ev.kind == "bird":
         timer, timer_short = None, None       # a report, not a pass: nothing to time
@@ -71,16 +72,16 @@ def tile_model(ev: Event, cfg: Config, dim: bool = False) -> dict:
         # Extra sources choose their timer: age (since first seen), eta (to timer_epoch), or none.
         mode, at = ev.data.get("timer_mode"), ev.data.get("timer_epoch")
         if mode == "eta" and at:
-            timer = timer_short = f"in {max(1, int(round((at - now) / 60)))} min"
+            timer = timer_short = t("in {min} min", min=max(1, int(round((at - now) / 60))))
             timer_mode, timer_epoch = "eta", float(at)
         elif mode == "age":
             since = now - float(at) if at else ev.age_s        # from the thing's own time when it has one
-            timer, timer_short = f"here {mmss(since)}", mmss(since)
+            timer, timer_short = t("here {t}", t=mmss(since)), mmss(since)
             timer_mode, timer_epoch = "age", float(at or ev.first_seen)
         else:
             timer, timer_short = None, None
     else:
-        timer, timer_short = f"here {mmss(ev.age_s)}", mmss(ev.age_s)
+        timer, timer_short = t("here {t}", t=mmss(ev.age_s)), mmss(ev.age_s)
         timer_mode, timer_epoch = "age", ev.first_seen
     photo, link = i.get("photo"), i.get("photo_link")
     if photo and not photo.lower().split("?")[0].endswith((".jpg", ".jpeg", ".png", ".webp", ".gif")):
@@ -111,37 +112,49 @@ def tile_model(ev: Event, cfg: Config, dim: bool = False) -> dict:
             rate = a.get("baro_rate") or a.get("geom_rate") or 0
             # Geometry first: coming from the airport's side means it just took off.
             departing = bool(a.get("from_airport")) or rate > 200
-            what = "Departure" if departing else "Landing traffic" if rate < -200 else "Aircraft"
-            phase = f"{what}, over you in about {eta} min, from the {compass(a['dir'])}"
+            if departing:
+                phase = t("Departure, over you in about {eta} min, from the {dir}", eta=eta, dir=compass(a['dir']))
+            elif rate < -200:
+                phase = t("Landing traffic, over you in about {eta} min, from the {dir}", eta=eta, dir=compass(a['dir']))
+            else:
+                phase = t("Aircraft, over you in about {eta} min, from the {dir}", eta=eta, dir=compass(a['dir']))
             tone = "departure" if departing else "arrival" if rate < -200 else "info"
         m["map"] = aircraft_map(ev, cfg)
+        stats = dict(alt=f"{int(a.get('alt_baro') or 0):,}", gs=int(a.get('gs') or 0), nm=f"{a['dst']:.1f}", dir=compass(a['dir']))
         m.update({
             "title": i.get("callsign") or i.get("registration") or ev.key.upper(),
-            "subtitle": i.get("airline") or i.get("owner") or ("Military aircraft" if i.get("military") else ""),
+            "subtitle": i.get("airline") or i.get("owner") or (t("Military aircraft") if i.get("military") else ""),
             "detail": i.get("type_name") or i.get("type") or "",
             "detail2": i.get("registration") or "",
-            "route": f"{_ap(o)} > {_ap(d)}" if o and d else "Route unknown",
+            "route": f"{_ap(o)} > {_ap(d)}" if o and d else t("Route unknown"),
             "route_known": bool(o and d),
             "phase": phase,
             "tone": tone,
-            "stats": f"{int(a.get('alt_baro') or 0):,} ft  {int(a.get('gs') or 0)} kt  {a['dst']:.1f} nm {compass(a['dir'])}",
+            "stats": t("{alt} ft  {gs} kt  {nm} nm {dir}", **stats),
             # Compact form for the 128-pixel LED tile, leaves room for the timer.
-            "stats_short": f"{int(a.get('alt_baro') or 0):,}ft {int(a.get('gs') or 0)}kt {a['dst']:.1f}nm {compass(a['dir'])}",
+            "stats_short": t("{alt}ft {gs}kt {nm}nm {dir}", **stats),
         })
     elif ev.kind == "bird":
         count = i.get("count")
-        seen = f"{count} seen" if isinstance(count, int) else "seen"
+        where = i.get("where") or t("nearby")
+        detail = t("{count} seen at {where}", count=count, where=where) if isinstance(count, int) else t("seen at {where}", where=where)
+        # When and where it was seen: the report is after the fact, so the
+        # sighting time is the fact, not the time it reached the board.
+        if not i.get("when"):
+            phase = t("Seen nearby")
+        elif i.get("distance"):
+            phase = t("Seen {when}, {distance}", when=i['when'], distance=i['distance'])
+        else:
+            phase = t("Seen {when}", when=i['when'])
         m.update({
-            "title": i.get("name") or "Bird",
+            "title": i.get("name") or t("Bird"),
             "subtitle": i.get("sci_name") or "",
-            "detail": f"{seen} at {i.get('where') or 'nearby'}",
+            "detail": detail,
             "detail2": "",
             "where": i.get("where") or "",
-            "route": "Reported on eBird",
+            "route": t("Reported on eBird"),
             "route_known": False,
-            # When and where it was seen: the report is after the fact, so the
-            # sighting time is the fact, not the time it reached the board.
-            "phase": f"Seen {i['when']}" + (f", {i['distance']}" if i.get("distance") else "") if i.get("when") else "Seen nearby",
+            "phase": phase,
             "tone": "info",
             "stats": "",
             "stats_short": "",
@@ -151,16 +164,23 @@ def tile_model(ev: Event, cfg: Config, dim: bool = False) -> dict:
             route, known = f"{i['origin_name']} > {i['destination_name']}", True
         else:
             route, known = i.get("description") or "", False
-        motion = " ".join(x for x in (i.get("direction"), f"{i['speed_mph']} mph" if i.get("speed_mph") else None) if x)
+        motion = " ".join(x for x in (i.get("direction"), t("{mph} mph", mph=i['speed_mph']) if i.get("speed_mph") else None) if x)
         if ev.tier == "soon":
             eta = ev.data.get("eta_min")
             bearing = ev.data.get("bearing")
             # The Amtrak feed gives a distance and speed, so an ETA; the
             # end-of-train radio only hears the train getting louder.
-            i = dict(i, status=(f"Passing in about {eta} min" if eta else "Approaching, radio getting louder")
-                     + (f", from the {bearing}" if bearing else ""))
+            if eta and bearing:
+                status = t("Passing in about {eta} min, from the {dir}", eta=eta, dir=bearing)
+            elif eta:
+                status = t("Passing in about {eta} min", eta=eta)
+            elif bearing:
+                status = t("Approaching, radio getting louder, from the {dir}", dir=bearing)
+            else:
+                status = t("Approaching, radio getting louder")
+            i = dict(i, status=status)
         m.update({
-            "title": i.get("symbol") or "Train",
+            "title": i.get("symbol") or t("Train"),
             "subtitle": i.get("railroad") or "",
             "detail": i.get("line") or "",
             "detail2": motion,
@@ -190,6 +210,7 @@ def tile_model(ev: Event, cfg: Config, dim: bool = False) -> dict:
     m["details"] = ev.data.get("details") if ev.kind not in ("aircraft", "train", "bird") else event_details(ev, cfg, m)
     if ev.kind == "bird":
         m["obs_ts"] = ev.data.get("obs_ts")
+        m["when"] = ev.info.get("when")          # the card caption ("today 7:00am"), apart from the phase sentence
     return m
 
 
@@ -265,11 +286,11 @@ def mmss(seconds: float) -> str:
 def ago_text(ev: Event) -> str:
     s = int(time.time() - (ev.ended or ev.last_seen))
     if s < 3600:
-        return f"{mmss(s)} ago"
+        return t("{t} ago", t=mmss(s))
     if s < 86400:
         h, m = divmod(s // 60, 60)
-        return f"{h} h {m} min ago" if h < 6 else f"{h} h ago"
-    return f"{s // 86400} d ago"
+        return t("{h} h {m} min ago", h=h, m=m) if h < 6 else t("{h} h ago", h=h)
+    return t("{d} d ago", d=s // 86400)
 
 
 def _ap(ap: dict) -> str:

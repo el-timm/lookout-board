@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import logging
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 import yaml
@@ -204,8 +205,10 @@ class DisplayCfg:
     # The Nature panel's mix (board/nature.py): the favourite kind is never
     # squeezed out; the other kinds share at most nature_others_max of the
     # six cards (6: no cap, 0: only the favourite).
-    nature_favourite: str = "birds"
+    nature_favorite: str = "birds"
     nature_others_max: int = 6
+    # The language the board shows (board/lang/<tag>.json, docs/languages.md).
+    language: str = "en-US"
     idle_rotate_s: float = 15
     # Show a running timer on live tiles (time since the thing entered the zone).
     live_timer: bool = True
@@ -266,22 +269,33 @@ def main_airport(cfg: "Config"):
     return min(cands, key=lambda a: AIRPORT_RANK.get(a.kind, 2)) if cands else None
 
 
+def _known(cls, d: dict, where: str) -> dict:
+    """`d` with only the keys `cls` has. A key this code does not know (one
+    a newer board wrote, or a typo) is logged and left out rather than
+    crashing the start: the file must stay loadable across versions."""
+    names = {f.name for f in fields(cls)}
+    extra = sorted(k for k in d if k not in names)
+    if extra:
+        logging.getLogger(__name__).warning("config.yaml %s: ignoring unknown key%s %s", where, "s" if len(extra) > 1 else "", ", ".join(extra))
+    return {k: v for k, v in d.items() if k in names}
+
+
 def load(path: str | Path = "config.yaml") -> Config:
     path = Path(path)
     if not path.exists():
         raise SystemExit(f"{path} not found. Copy config.example.yaml to {path} and edit it.")
     raw = yaml.safe_load(path.read_text()) or {}
     return Config(
-        location=Location(**raw["location"]),
-        airports=[Airport(**a) for a in raw.get("airports", [])],
-        aircraft=AircraftCfg(**raw["aircraft"]),
-        rail=RailCfg(**raw["rail"]),
-        events=EventsCfg(**raw["events"]),
-        enrich=EnrichCfg(**raw["enrich"]),
-        display=DisplayCfg(**_normalise_display(raw["display"])),
-        weather=WeatherCfg(**raw.get("weather", {})),
-        birds=BirdsCfg(**raw.get("birds", {})),
-        updates=UpdatesCfg(**(raw.get("updates") or {})),
+        location=Location(**_known(Location, raw["location"], "location")),
+        airports=[Airport(**_known(Airport, a, "airports")) for a in raw.get("airports", [])],
+        aircraft=AircraftCfg(**_known(AircraftCfg, raw["aircraft"], "aircraft")),
+        rail=RailCfg(**_known(RailCfg, raw["rail"], "rail")),
+        events=EventsCfg(**_known(EventsCfg, raw["events"], "events")),
+        enrich=EnrichCfg(**_known(EnrichCfg, raw["enrich"], "enrich")),
+        display=DisplayCfg(**_known(DisplayCfg, _normalise_display(raw["display"]), "display")),
+        weather=WeatherCfg(**_known(WeatherCfg, raw.get("weather", {}), "weather")),
+        birds=BirdsCfg(**_known(BirdsCfg, raw.get("birds", {}), "birds")),
+        updates=UpdatesCfg(**_known(UpdatesCfg, raw.get("updates") or {}, "updates")),
         sources={k: dict(v or {}) for k, v in (raw.get("sources") or {}).items()},
         receivers=_normalise_receivers(raw.get("receivers")),
         raw=raw,
@@ -302,10 +316,19 @@ MULTI_CHOICES = {("display", "idle"): IDLE_CHOICES}
 PANEL3_CHOICES = ("birds_day_sky_night", "sky", "birds")
 NATURE_FAVOURITES = ("birds", "plants", "insects", "mammals", "reptiles_amphibians", "fungi", "none")
 NATURE_LABELS = {"birds": "Birds", "plants": "Plants", "insects": "Insects and spiders", "mammals": "Mammals",
-                 "reptiles_amphibians": "Reptiles and amphibians", "fungi": "Fungi", "none": "No favourite: newest first"}
+                 "reptiles_amphibians": "Reptiles and amphibians", "fungi": "Fungi", "none": "No favorite: newest first"}
+# The language packs on disk (board/i18n.py): tags for the setting, names for its labels.
+from board import i18n as _i18n  # noqa: E402  (no board.config import inside it)
+from board.i18n import t  # noqa: E402
+LANGUAGE_CHOICES = tuple(tag for tag, _ in _i18n.available()) or ("en-US",)
+LANGUAGE_LABELS = dict(_i18n.available()) or {"en-US": "English (US)"}
 FORECAST_CHOICES = ("auto", "nws", "best_match", "ecmwf_ifs025", "gfs_seamless", "icon_seamless", "gem_seamless")
-TRAFFIC_PROVIDERS = ("auto", "tomtom", "here", "drivenc")
-TRAFFIC_LABELS = {"auto": "Auto", "tomtom": "TomTom (worldwide)", "here": "HERE (worldwide)", "drivenc": "NCDOT DriveNC (North Carolina)"}
+# The traffic providers (board/traffic_providers, one module each): every one
+# for validation, so a saved choice survives a move; the page offers only the
+# ones that cover the location (DYNAMIC_CHOICES below).
+from board import traffic_providers as _traffic  # noqa: E402  (imports only the stdlib and requests)
+TRAFFIC_PROVIDERS = (_traffic.AUTO,) + tuple(p.id for p in _traffic.providers())
+TRAFFIC_LABELS = {_traffic.AUTO: "Auto", **{p.id: p.label for p in _traffic.providers()}}
 FORECAST_LABELS = {"auto": "Auto: Weather Service in the US, else Open-Meteo", "nws": "National Weather Service (US)",
                    "best_match": "Open-Meteo best match", "ecmwf_ifs025": "ECMWF (European model)", "gfs_seamless": "GFS (American model)",
                    "icon_seamless": "ICON (German model)", "gem_seamless": "GEM (Canadian model)"}
@@ -314,7 +337,8 @@ UPDATE_MODES = ("automatic", "notify", "off")
 UPDATE_LABELS = {"automatic": "Automatic", "notify": "Tell me first", "off": "Off"}
 
 SELECT_LABELS = {("display", "panel3"): {"birds_day_sky_night": "Birds by day, sky by night", "sky": "Sky all day", "birds": "Birds all day"},
-                 ("display", "nature_favourite"): NATURE_LABELS,
+                 ("display", "nature_favorite"): NATURE_LABELS,
+                 ("display", "language"): LANGUAGE_LABELS,
                  ("aircraft", "api_supplement"): {"additive": "Additive: fill in what the antenna cannot hear", "off": "Off: radio only while it listens"},
                  ("weather", "forecast"): FORECAST_LABELS,
                  ("sources.traffic", "provider"): TRAFFIC_LABELS,
@@ -332,8 +356,10 @@ def _normalise_display(d: dict) -> dict:
     idle = d.get("idle", ["satellites", "last_event", "forecast", "sky"])
     if d.get("panel3") not in PANEL3_CHOICES:
         d["panel3"] = "birds_day_sky_night"
-    if d.get("nature_favourite") not in NATURE_FAVOURITES:
-        d["nature_favourite"] = "birds"
+    if d.get("nature_favorite") not in NATURE_FAVOURITES:
+        d["nature_favorite"] = "birds"
+    if d.get("language") not in LANGUAGE_CHOICES:
+        d["language"] = "en-US"
     try:
         d["nature_others_max"] = min(6, max(0, int(d.get("nature_others_max", 6))))
     except (TypeError, ValueError):
@@ -396,10 +422,12 @@ TUNABLES = [
     ("events", "max_tiles", int, "Tiles at once", "Passes shown side by side. With more going on than this, the tiles take turns every 5 s. A single tile leaves room for the next-up column."),
     ("display", "panel3", PANEL3_CHOICES, "Third panel of the top strip",
      "The first two panels are the clock and the weather. Birds: the latest eBird reports nearby, with pictures (needs the eBird key under Sky and nature; without reports the sky shows). Sky: planets, the Moon, satellite passes and sky events."),
-    ("display", "nature_favourite", NATURE_FAVOURITES, "Favourite kind",
+    ("display", "nature_favorite", NATURE_FAVOURITES, "Favorite kind",
      "Reports of this kind are always shown, newest first. The other kinds share the cap below."),
     ("display", "nature_others_max", int, "Other kinds take at most",
-     "Of the panel's 6 cards, how many the kinds other than the favourite may take between them. 0 shows only the favourite; 6 is no limit. The panel runs short rather than filling with kinds over the cap."),
+     "Of the panel's 6 cards, how many the kinds other than the favorite may take between them. 0 shows only the favorite; 6 is no limit. The panel runs short rather than filling with kinds over the cap."),
+    ("display", "language", LANGUAGE_CHOICES, "Language",
+     "The words the board and these pages use. Packs live in board/lang; English (US) is the language the code is written in, and a pack may leave a string untranslated, which then shows in English (US). Adding a language is one JSON file (docs/languages.md)."),
     ("display", "idle", "multi:" + ",".join(IDLE_TILES), "Show between passes",
      "Nothing ticked: only the clock, weather and sky strip and the next-up column stay on."),
     ("display", "idle_rotate_s", float, "LED idle rotation", "LED panels only: when more idle tiles are set than fit, rotate them this often."),
@@ -439,7 +467,7 @@ SOURCE_TUNABLES: list[tuple] = [
     ("sources.quakes", "enabled", bool, "Earthquakes", "USGS earthquakes nearby get a tile for an hour after they happen."),
     ("sources.launches", "enabled", bool, "Rocket launches", "Launches from pads within sight go into Next up, with a tile around liftoff (Launch Library)."),
     ("sources.sondes", "enabled", bool, "Weather balloons", "Radiosondes reported to SondeHub nearby get a tile when one drifts close."),
-    ("sources.traffic", "enabled", bool, "Traffic incidents", "Crashes, closures and roadwork nearby, from TomTom or HERE anywhere in the world, or from NCDOT's DriveNC in North Carolina. Needs a free key under Nature."),
+    ("sources.traffic", "enabled", bool, "Traffic incidents", "Crashes, closures and roadwork nearby get a tile, from TomTom or HERE anywhere in the world, or from a regional road feed where there is one. Needs a free key under Traffic."),
     ("sources.starlink", "enabled", bool, "Starlink trains", "Passes of a newly launched Starlink batch, listed as a train of lights (Celestrak)."),
     ("sources.ships", "enabled", bool, "Ships and boats", "Boats heard on AIS get a tile. Switched on by itself while a dongle listens for AIS, whatever this says."),
     ("sources.inaturalist", "radius_km", float, "iNaturalist reports within", "Sightings of plants, insects, mammals and the rest reported on iNaturalist within this distance join the birds in the Nature panel."),
@@ -450,8 +478,8 @@ SOURCE_TUNABLES: list[tuple] = [
     ("sources.launches", "horizon_days", int, "Launches this far ahead", "How far ahead to list launches. Dates firmer than a month only."),
     ("sources.sondes", "radius_km", float, "Weather balloons within", "Radiosondes reported to SondeHub within this distance are watched. Weather services release a balloon twice a day from each of their sites, and the nearest one usually drifts this way on the winds aloft."),
     ("sources.sondes", "near_km", float, "Balloon tile within", "A balloon within this distance gets a tile; farther out it needs to be above 15 km and drifting this way."),
-    ("sources.traffic", "provider", TRAFFIC_PROVIDERS, "Traffic incidents from", "Who reports the incidents. Auto uses NCDOT's DriveNC in North Carolina and TomTom anywhere else. TomTom and HERE cover the world with a free key each; DriveNC knows North Carolina roads best (lanes, detours) but nothing beyond the state line."),
-    ("sources.traffic", "api_key", "secret", "Traffic feed key", "A free key from the chosen provider: developer.tomtom.com, platform.here.com, or drivenc.gov (sign up, then request a key on its developer page). Without it there are no traffic incidents."),
+    ("sources.traffic", "provider", TRAFFIC_PROVIDERS, "Traffic incidents from", "Who reports the incidents. Auto uses a regional road feed where one covers the location and TomTom anywhere else; TomTom and HERE cover the world with a free key each."),
+    ("sources.traffic", "api_key", "secret", "Traffic feed key", "A free key from the chosen provider (its help above says where). Without it there are no traffic incidents."),
     ("sources.traffic", "radius_mi", float, "Traffic incidents within", "Incidents (crashes, closures, roadwork) within this distance get a tile while the feed lists them."),
     ("sources.starlink", "max_age_days", int, "Starlink batches up to this old", "Passes of a Starlink batch launched within this many days are listed as a train of lights; the string fades as they climb. Celestrak covers 30 days at most."),
     ("sources.ships", "radius_nm", float, "Ships within", "Boats heard on AIS within this distance get a tile. A Class B transponder on a small craft carries a few miles over water, farther from a mast. Needs a receiver listening for AIS; the source switches itself on with one."),
@@ -526,9 +554,35 @@ def _sondes_help(cfg: "Config") -> str:
             + nearest_launch_site_sentence(cfg))
 
 
+def _traffic_help(cfg: "Config") -> str:
+    loc = cfg.location
+    offered = _traffic.offered(loc.lat, loc.lon)
+    auto = _traffic.auto(loc.lat, loc.lon)
+    return (t("Who reports the incidents. Auto picks {name} for this location.", name=auto.name) + " "
+            + " ".join(t(p.help) for p in offered))
+
+
+def _traffic_choices(cfg: "Config") -> tuple[tuple, dict]:
+    """The provider choices for this location: Auto, the worldwide feeds, and
+    the regional ones that cover the point."""
+    loc = cfg.location
+    offered = _traffic.offered(loc.lat, loc.lon)
+    auto = _traffic.auto(loc.lat, loc.lon)
+    labels = {_traffic.AUTO: t("Auto: {name} here", name=auto.name)}
+    labels.update({p.id: t(p.label) for p in offered})
+    return (_traffic.AUTO,) + tuple(p.id for p in offered), labels
+
+
 DYNAMIC_HELP = {
     ("sources.launches", "max_km"): _launches_help,
     ("sources.sondes", "radius_km"): _sondes_help,
+    ("sources.traffic", "provider"): _traffic_help,
+}
+# Rows whose choices depend on the board (the traffic providers that cover
+# the location): (section, key) -> a function of the Config returning
+# (choices, labels). Validation still uses the row's full static tuple.
+DYNAMIC_CHOICES = {
+    ("sources.traffic", "provider"): _traffic_choices,
 }
 
 
@@ -562,7 +616,7 @@ def cfg_get(cfg: "Config", section: str, key: str):
 # the test buttons are rendered by board/render/admin.py around these.
 ADMIN_PAGES = [
     ("screen", "Screen", "screen", "What the board shows, and what fills it between passes.",
-     [("display", "name"), ("display", "panel3"), ("display", "idle"), ("events", "max_tiles"), ("display", "live_timer"), ("display", "santa")],
+     [("display", "name"), ("display", "language"), ("display", "panel3"), ("display", "idle"), ("events", "max_tiles"), ("display", "live_timer"), ("display", "santa")],
      [("display", "brightness"), ("display", "idle_rotate_s")]),
     ("aircraft", "Aircraft", "aircraft", "Which aircraft get a tile, and how early.",
      [("aircraft", "radius_nm"), ("aircraft", "max_alt_ft"), ("aircraft", "heads_up_min"), ("aircraft", "military_radius_nm")],
@@ -574,6 +628,9 @@ ADMIN_PAGES = [
     ("ships", "Ships", "ships", "Boats heard on AIS: how far out they get a tile and how long it stays.",
      [("sources.ships", "radius_nm"), ("sources.ships", "hold_s")],
      []),
+    ("traffic", "Traffic", "traffic", "Crashes, closures and roadwork on nearby roads get a tile while the feed lists them.",
+     [("sources.traffic", "provider"), ("sources.traffic", "api_key"), ("sources.traffic", "radius_mi")],
+     []),
     ("radios", "Radios", "radios", "The dongles plugged into this computer and what each one listens to.",
      [],
      []),
@@ -583,11 +640,10 @@ ADMIN_PAGES = [
     ("space", "Space", "space", "Satellite passes, Starlink trains and rocket launches within reach.",
      [("sources.launches", "max_km"), ("sources.starlink", "max_age_days")],
      [("sources.launches", "horizon_days")]),
-    ("nature", "Nature", "nature", "Birds and wildlife reported nearby; earthquakes and traffic.",
-     [("#", "What the panel shows"), ("display", "nature_favourite"), ("display", "nature_others_max"),
+    ("nature", "Nature", "nature", "Birds and wildlife reported nearby, and earthquakes you might have felt.",
+     [("#", "What the panel shows"), ("display", "nature_favorite"), ("display", "nature_others_max"),
       ("#", "Reports"), ("birds", "api_key"), ("birds", "radius_km"), ("sources.inaturalist", "radius_km"),
-      ("#", "Nearby happenings"), ("sources.quakes", "radius_km"), ("sources.quakes", "min_mag"),
-      ("sources.traffic", "provider"), ("sources.traffic", "api_key"), ("sources.traffic", "radius_mi")],
+      ("#", "Earthquakes"), ("sources.quakes", "radius_km"), ("sources.quakes", "min_mag")],
      [("birds", "hold_s"), ("sources.inaturalist", "back_days")]),
     ("location", "Where the board is", "location", "The place, its time zone, and the airports and rail lines found around it.",
      [("location", "timezone")],
