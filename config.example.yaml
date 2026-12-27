@@ -254,6 +254,13 @@ display:
   # The third panel of the top strip (after the clock and the weather):
   # birds_day_sky_night, sky (all day), or birds (all day; needs an eBird key).
   panel3: birds_day_sky_night
+  # The Nature panel's mix: reports of the favourite kind (birds, plants,
+  # insects, mammals, reptiles_amphibians, fungi, or none) are always shown,
+  # newest first; the other kinds share at most nature_others_max of the six
+  # cards (6: no cap, 0: only the favourite). The panel runs short rather
+  # than filling with kinds over the cap.
+  nature_favourite: birds
+  nature_others_max: 6
   # What the screen shows besides passes: satellites (a tile around a visible
   # pass), last_event (the most recent pass, for ten minutes), forecast (by
   # day, the week ahead), sky (by night, the constellations overhead).

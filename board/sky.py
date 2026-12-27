@@ -128,6 +128,7 @@ class SkySource:
             "moon_up": moon_up,
             "moon_alt": int(moon_alt),
             "moon_dir": _compass(float(moon.az)),
+            "moon_az": int(math.degrees(float(moon.az))),
             "moon_phase": float(moon.phase),
             "moon_image": _planet_image("Moon"),
             "stars": stars[:6],

@@ -64,7 +64,8 @@ night of December 24, Santa.
 air quality, a 24-hour temperature curve, rain or snow in the next two hours,
 National Weather Service warnings in red, and a week ahead from the model you
 choose. Birds reported nearby on eBird and everything else on iNaturalist,
-with pictures, in a Nature panel that never takes a tile. Earthquakes you
+with pictures, in a Nature panel that never takes a tile, with a favourite
+kind and a cap on the rest. Earthquakes you
 might have felt. Traffic incidents from TomTom, HERE or NCDOT.
 
 **Everything is tappable.** A tile, a Next up row, a planet, a bird. A sheet

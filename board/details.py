@@ -33,6 +33,7 @@ SATELLITE_NOTES = {
     "XRISM": "A Japanese X-ray astronomy satellite launched in 2023, about 575 km up.",
     "Ajisai": "A Japanese laser-ranging satellite from 1986: a mirrored ball 2 m across that flashes as it tumbles.",
 }
+CHART_NOTE = "the dot is where it sits: the centre is straight overhead, the rim is the horizon, north at the top"
 EVENT_NOTES = {
     "meteor": "Meteor showers are the dust trails of comets. Look away from the Moon and streetlights, give your eyes 20 minutes, and no telescope: the streaks are fast and wide.",
     "supermoon": "A full Moon near its closest point to Earth: about 7% larger and 15% brighter than an average full Moon.",
@@ -288,6 +289,8 @@ def moon_details(sun: dict | None, w: dict | None, with_header: bool = False) ->
         _add(rows, "Moon now" if with_header else "Now", "below the horizon")
     _add(rows, "Moonrise", mo.get("moonrise"))
     _add(rows, "Moonset", mo.get("moonset"))
+    if not with_header:                 # the Moon's own sheet has the chart; the Sun sheet reuses these rows without one
+        _add(rows, "Chart", CHART_NOTE)
     try:
         import ephem
         now = ephem.Date(datetime.now(timezone.utc))
@@ -326,6 +329,7 @@ def planet_details(p: dict, sky: dict) -> Rows:
         _add(rows, "Distance", f"{p['distance_km'] / 1e6:,.0f} million km, {p['distance_km'] / 17_987_547.48:.0f} light-minutes away")
     _add(rows, "In", p.get("con"))
     _add(rows, "About", PLANET_NOTES.get(p.get("name", "")))
+    _add(rows, "Chart", CHART_NOTE)
     _add(rows, "Picture", "NASA")
     return rows
 

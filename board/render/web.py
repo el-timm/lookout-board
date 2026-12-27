@@ -48,7 +48,7 @@ SSE_DEBUG_ONLY = ("sightings", "uptime_s", "events")
 # the sun part changes every loop but is tiny, while the weather, sky and
 # details parts are large and change rarely. The client knows these names.
 SSE_ENV_KEYS = ("weather", "sky", "sun", "satellites", "flow", "sky_events", "next_up", "last", "units", "timezone",
-                "idle", "panel3", "mentions", "birds", "details", "upcoming", "nature", "receivers", "map", "santa")
+                "idle", "panel3", "mentions", "details", "upcoming", "nature", "receivers", "map", "santa")
 SSE_PING_S = 15
 STATIC_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml",
                 ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
@@ -142,7 +142,7 @@ class WebRenderer:
         if env.get("last"):
             env["last"] = _public(env["last"])
         env["mentions"] = [_public(m) for m in env.get("mentions", [])]
-        env["birds"] = [_public(m) for m in env.get("birds", [])]
+        env["nature"] = [_public(m) for m in env.get("nature", [])]      # the bird tile models carry a photo_path
         if env.get("sky") and "figures" in env["sky"]:
             # The SVGs are served by URL, not shipped in every state poll.
             sky = dict(env["sky"])

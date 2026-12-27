@@ -54,6 +54,7 @@
     minutes: (v) => `${num(v)} minute${v === 1 ? '' : 's'} of warning`,
     days: (v) => v < 7 ? `${num(v, 0)} day${v === 1 ? '' : 's'}` : v < 60 ? `about ${num(Math.round(v / 7), 0)} week${Math.round(v / 7) === 1 ? '' : 's'}` : `about ${num(Math.round(v / 30), 0)} months`,
     db: () => 'lower if trains show late, higher if they show while still far off',
+    nature_others: (v) => v <= 0 ? 'only the favourite kind' : v >= 6 ? 'no limit: the six newest reports of any kind' : `up to ${num(v, 0)} of the 6 cards; the favourite kind fills the rest`,
     magnitude: (v) => v < 2 ? 'below 2 almost nobody notices a quake' : v < 2.5 ? 'about the smallest anyone notices' : v < 4 ? 'cuts the quarry blasts; felt near the epicentre' : 'felt across the region',
   };
   function preview(p) {

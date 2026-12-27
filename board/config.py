@@ -201,6 +201,11 @@ class DisplayCfg:
     # The third panel of the top strip (the first two are the clock and the
     # weather): birds_day_sky_night, sky, or birds.
     panel3: str = "birds_day_sky_night"
+    # The Nature panel's mix (board/nature.py): the favourite kind is never
+    # squeezed out; the other kinds share at most nature_others_max of the
+    # six cards (6: no cap, 0: only the favourite).
+    nature_favourite: str = "birds"
+    nature_others_max: int = 6
     idle_rotate_s: float = 15
     # Show a running timer on live tiles (time since the thing entered the zone).
     live_timer: bool = True
@@ -295,6 +300,9 @@ IDLE_CHOICES = [
 IDLE_TILES = tuple(v for v, _, _ in IDLE_CHOICES)
 MULTI_CHOICES = {("display", "idle"): IDLE_CHOICES}
 PANEL3_CHOICES = ("birds_day_sky_night", "sky", "birds")
+NATURE_FAVOURITES = ("birds", "plants", "insects", "mammals", "reptiles_amphibians", "fungi", "none")
+NATURE_LABELS = {"birds": "Birds", "plants": "Plants", "insects": "Insects and spiders", "mammals": "Mammals",
+                 "reptiles_amphibians": "Reptiles and amphibians", "fungi": "Fungi", "none": "No favourite: newest first"}
 FORECAST_CHOICES = ("auto", "nws", "best_match", "ecmwf_ifs025", "gfs_seamless", "icon_seamless", "gem_seamless")
 TRAFFIC_PROVIDERS = ("auto", "tomtom", "here", "drivenc")
 TRAFFIC_LABELS = {"auto": "Auto", "tomtom": "TomTom (worldwide)", "here": "HERE (worldwide)", "drivenc": "NCDOT DriveNC (North Carolina)"}
@@ -306,6 +314,7 @@ UPDATE_MODES = ("automatic", "notify", "off")
 UPDATE_LABELS = {"automatic": "Automatic", "notify": "Tell me first", "off": "Off"}
 
 SELECT_LABELS = {("display", "panel3"): {"birds_day_sky_night": "Birds by day, sky by night", "sky": "Sky all day", "birds": "Birds all day"},
+                 ("display", "nature_favourite"): NATURE_LABELS,
                  ("aircraft", "api_supplement"): {"additive": "Additive: fill in what the antenna cannot hear", "off": "Off: radio only while it listens"},
                  ("weather", "forecast"): FORECAST_LABELS,
                  ("sources.traffic", "provider"): TRAFFIC_LABELS,
@@ -323,6 +332,12 @@ def _normalise_display(d: dict) -> dict:
     idle = d.get("idle", ["satellites", "last_event", "forecast", "sky"])
     if d.get("panel3") not in PANEL3_CHOICES:
         d["panel3"] = "birds_day_sky_night"
+    if d.get("nature_favourite") not in NATURE_FAVOURITES:
+        d["nature_favourite"] = "birds"
+    try:
+        d["nature_others_max"] = min(6, max(0, int(d.get("nature_others_max", 6))))
+    except (TypeError, ValueError):
+        d["nature_others_max"] = 6
     if isinstance(idle, str):
         idle = [] if idle == "dark" else idle.replace("_and_", ",").split(",")
     d["idle"] = [x.strip() for x in idle if x.strip() in IDLE_TILES]
@@ -381,6 +396,10 @@ TUNABLES = [
     ("events", "max_tiles", int, "Tiles at once", "Passes shown side by side. With more going on than this, the tiles take turns every 5 s. A single tile leaves room for the next-up column."),
     ("display", "panel3", PANEL3_CHOICES, "Third panel of the top strip",
      "The first two panels are the clock and the weather. Birds: the latest eBird reports nearby, with pictures (needs the eBird key under Sky and nature; without reports the sky shows). Sky: planets, the Moon, satellite passes and sky events."),
+    ("display", "nature_favourite", NATURE_FAVOURITES, "Favourite kind",
+     "Reports of this kind are always shown, newest first. The other kinds share the cap below."),
+    ("display", "nature_others_max", int, "Other kinds take at most",
+     "Of the panel's 6 cards, how many the kinds other than the favourite may take between them. 0 shows only the favourite; 6 is no limit. The panel runs short rather than filling with kinds over the cap."),
     ("display", "idle", "multi:" + ",".join(IDLE_TILES), "Show between passes",
      "Nothing ticked: only the clock, weather and sky strip and the next-up column stay on."),
     ("display", "idle_rotate_s", float, "LED idle rotation", "LED panels only: when more idle tiles are set than fit, rotate them this often."),
@@ -462,6 +481,7 @@ SETTING_UI = {
     ("events", "cooldown_s"): {"unit": "s", "min": 0, "max": 3600, "step": 30, "preview": "seconds"},
     ("events", "train_hold_s"): {"unit": "s", "min": 30, "max": 900, "step": 30, "preview": "seconds"},
     ("events", "max_tiles"): {"min": 1, "max": 4, "control": "stepper"},
+    ("display", "nature_others_max"): {"min": 0, "max": 6, "control": "stepper", "preview": "nature_others"},
     ("display", "idle_rotate_s"): {"unit": "s", "min": 5, "max": 60, "step": 5, "preview": "seconds"},
     ("display", "brightness"): {"unit": "%", "min": 1, "max": 100, "step": 1},
     ("weather", "refresh_s"): {"unit": "s", "min": 60, "max": 3600, "step": 60, "preview": "seconds"},
@@ -564,7 +584,8 @@ ADMIN_PAGES = [
      [("sources.launches", "max_km"), ("sources.starlink", "max_age_days")],
      [("sources.launches", "horizon_days")]),
     ("nature", "Nature", "nature", "Birds and wildlife reported nearby; earthquakes and traffic.",
-     [("birds", "api_key"), ("birds", "radius_km"), ("sources.inaturalist", "radius_km"),
+     [("#", "What the panel shows"), ("display", "nature_favourite"), ("display", "nature_others_max"),
+      ("#", "Reports"), ("birds", "api_key"), ("birds", "radius_km"), ("sources.inaturalist", "radius_km"),
       ("#", "Nearby happenings"), ("sources.quakes", "radius_km"), ("sources.quakes", "min_mag"),
       ("sources.traffic", "provider"), ("sources.traffic", "api_key"), ("sources.traffic", "radius_mi")],
      [("birds", "hold_s"), ("sources.inaturalist", "back_days")]),

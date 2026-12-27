@@ -10,6 +10,7 @@ import time
 from board import config as cfgmod
 from board.enrich import Enricher
 from board.frame import idle_tiles, tile_model
+from board.nature import pick as pick_nature
 from board.receivers import ReceiverManager
 from board.sky import SkySource
 from board.sources.adsb import AircraftSource
@@ -355,13 +356,15 @@ def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, trac
                "units": cfg.weather.units, "timezone": cfg.location.timezone or None,
                "idle": list(cfg.display.idle), "panel3": cfg.display.panel3,
                "upcoming": sorted(upcoming.values(), key=lambda u: u.get("at_epoch") or 0),
-               "nature": sorted(nature.values(), key=lambda n: -(n.get("obs_ts") or 0))[:12],
+               # The Nature panel: bird reports and the extra sources' sightings,
+               # mixed by the favourite kind and the cap on the rest (board/nature.py).
+               "nature": pick_nature([tile_model(e, cfg) for e in tracker.birds()] + list(nature.values()),
+                                     cfg.display.nature_favourite, cfg.display.nature_others_max) if cfg.display.panel3 != "sky" else [],
                "receivers": dict(receivers.status(), compare=aircraft.comparison()),
                "map": map_features(cfg),
                "santa": extras["santa"].get() if "santa" in extras else None,
                "sources": sorted(sources)}
         env["mentions"] = [tile_model(e, cfg) for e in tracker.mentions()]
-        env["birds"] = [tile_model(e, cfg) for e in tracker.birds()[:6]] if cfg.display.panel3 != "sky" else []
         _attach_details(env, cfg, enricher)
         for r in renderers:
             r.render(visible, idle)

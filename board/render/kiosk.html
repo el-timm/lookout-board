@@ -590,9 +590,12 @@ function sunArcSvg(sun, phase) {
 </svg>`;
 }
 // All-sky map: zenith in the centre, horizon on the rim, north up, with a
-// satellite pass drawn from its rise through its peak to its set.
+// satellite pass drawn from its rise through its peak to its set. `live` is
+// a body up now ({az or dir, alt}); opts.steady drops the pulse for one that
+// stays put (a planet, the Moon) and opts.label names it beside the dot.
 const DIRS = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
-function skyMapSvg(pass, live) {
+function skyMapSvg(pass, live, opts) {
+  opts = opts || {};
   const R = 46, C = 50;
   const pt = (azDeg, alt) => { const r = R * (90 - Math.max(0, alt)) / 90, a = (azDeg - 90) * Math.PI / 180; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
   let path = '';
@@ -606,7 +609,13 @@ function skyMapSvg(pass, live) {
       <circle cx="${p1[0].toFixed(1)}" cy="${p1[1].toFixed(1)}" r="2.5" fill="#ffb000"/><text x="${p1[0].toFixed(1)}" y="${(p1[1] - 4).toFixed(1)}" font-size="5" fill="#ffb000" text-anchor="middle">peak ${pass.max_alt}°</text>`;
   }
   let now = '';
-  if (live) { const q = pt(live.az != null ? live.az : (DIRS[live.dir] || 0), live.alt); now = `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="4" fill="#28dc50"><animate attributeName="r" values="3;5;3" dur="1.5s" repeatCount="indefinite"/></circle>`; }
+  if (live) {
+    const q = pt(live.az != null ? live.az : (DIRS[live.dir] || 0), live.alt);
+    const pulse = opts.steady ? '' : '<animate attributeName="r" values="3;5;3" dur="1.5s" repeatCount="indefinite"/>';
+    now = `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="4" fill="#28dc50">${pulse}</circle>`;
+    // The name above the dot, or below it when the dot is near the top rim.
+    if (opts.label) now += `<text x="${q[0].toFixed(1)}" y="${(q[1] < 14 ? q[1] + 9 : q[1] - 6).toFixed(1)}" font-size="5" fill="#28dc50" text-anchor="middle">${esc(opts.label)}</text>`;
+  }
   return `<svg class="skymap" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, Helvetica, sans-serif">
     <circle cx="${C}" cy="${C}" r="${R}" fill="#050505" stroke="#444" stroke-width="1"/>
     <circle cx="${C}" cy="${C}" r="${R / 2}" fill="none" stroke="#222" stroke-width="0.6" stroke-dasharray="2,2"/>
@@ -775,6 +784,15 @@ function skyCard(image, name, when, where, cls, icon, tapAttr) {
   const pic = image ? `<img src="${esc(image)}" alt="">` : `<div class="noimg">${ICON[icon || 'sat']}</div>`;
   return `<div class="body-card ${cls || ''}"${tapAttr || ''}>${pic}<div class="n">${esc(name)}</div>${when ? `<div class="t">${esc(when)}</div>` : ''}${where ? `<div class="w">${esc(where)}</div>` : ''}</div>`;
 }
+// A planet or the Moon on its sheet: the all-sky chart with the body on it
+// beside its picture, the way a satellite pass is shown. Without a position
+// the picture alone.
+function bodyPicture(name, az, alt, image) {
+  const img = image ? `<img src="${esc(image)}" alt="">` : '';
+  if (az == null || alt == null) return { photo: image };
+  const map = `<div class="m-map${img ? ' two' : ''}">${skyMapSvg(null, { az: az, alt: alt }, { steady: true, label: name })}${img}</div>`;
+  return { svg: map, photo: null, wide: !!img };
+}
 // The pass entry (rise, peak, set) for a satellite, for the sky map.
 function passFor(name) { return ((lastSat || {}).next || []).filter(x => x.name === name)[0]; }
 function satTap(n, live, passKnown) {
@@ -933,7 +951,10 @@ function sunTap(e) {
 }
 function moonTap(e) {
   const w = e.weather || {}, mo = (e.sun || {}).moon || {};
-  return tap('moon', { title: 'The Moon', sub: mo.is_up ? `up now, ${mo.dir} ${mo.alt}°` : (mo.moonrise ? `rises ${mo.moonrise}` : ''), kind: 'Tonight', photo: (lastSky || {}).moon_image, rows: (e.details || {}).moon || [] });
+  // The chart follows the sky section (by day that is tonight at 9pm, like the Moon's card), not the Moon's place this minute.
+  const s = lastSky || {};
+  const pic = s.moon_up ? bodyPicture('Moon', s.moon_az, s.moon_alt, s.moon_image) : { photo: s.moon_image };
+  return tap('moon', Object.assign({ title: 'The Moon', sub: mo.is_up ? `up now, ${mo.dir} ${mo.alt}°` : (mo.moonrise ? `rises ${mo.moonrise}` : ''), kind: 'Tonight', rows: (e.details || {}).moon || [] }, pic));
 }
 function eventTap(x) {
   return tap('skyevent:' + x.name + ':' + x.date, { title: x.name, sub: x.when, kind: 'Sky event', icon: x.icon, rows: x.details || [] });
@@ -991,7 +1012,7 @@ function env(e) {
   if (s) {
     lastSky = s;
     const bodies = s.planets.map(p => ({ name: p.name, image: p.image, where: `${p.dir} ${p.alt}°`,
-      tap: tap('planet:' + p.name, { title: p.name, sub: `${p.dir} ${p.alt}° up`, kind: 'Planet', photo: p.image, rows: p.details || [] }) }));
+      tap: tap('planet:' + p.name, Object.assign({ title: p.name, sub: `${p.dir} ${p.alt}° up${s.daytime ? ' tonight' : ''}`, kind: 'Planet', rows: p.details || [] }, bodyPicture(p.name, p.az, p.alt, p.image))) }));
     if (s.moon_up) bodies.push({ name: 'Moon', image: s.moon_image, where: `${s.moon_dir} ${s.moon_alt}°, ${Math.round(s.moon_phase)}% lit`, tap: moonTap(e) });
     const cards = bodies.length ? bodies.map(b => `<div class="body-card">${b.image ? `<img src="${esc(b.image)}" alt="">` : ''}
         <div class="n">${esc(b.name)}</div><div class="w">${esc(b.where)}</div></div>`).join('') : '<div class="line">No planets up</div>';
@@ -1010,7 +1031,8 @@ function env(e) {
     // By day the panel is the latest bird reports nearby (the night sky is not
     // much use at noon); after dark it is the sky.
     const p3 = e.panel3 || 'birds_day_sky_night';
-    const sightings = (e.birds || []).concat(e.nature || []).sort((a, b) => (b.obs_ts || 0) - (a.obs_ts || 0));
+    // Birds and the rest, already mixed and ordered by the server (board/nature.py: the favourite kind and the cap on the others).
+    const sightings = e.nature || [];
     const birdsByDay = (p3 === 'birds' || (p3 === 'birds_day_sky_night' && sun && sun.is_up)) && sightings.length;
     setHtml('f-sky-h', birdsByDay ? (sightings.some(x => x.kind && x.kind !== 'bird') ? 'Nature nearby' : 'Birds nearby') : 'Sky');
     if (birdsByDay) {
@@ -1225,7 +1247,7 @@ function openStream() {
   src.addEventListener('state', ev => { onMessage(); takeState(JSON.parse(ev.data)); });
   // Sections: top-level keys, and the env section one key at a time ("env.sun"
   // changes every second and is tiny; "env.weather" is large and rare).
-  const ENV_KEYS = ['weather', 'sky', 'sun', 'satellites', 'flow', 'sky_events', 'next_up', 'last', 'units', 'timezone', 'idle', 'panel3', 'mentions', 'birds', 'details', 'upcoming', 'nature', 'receivers', 'map', 'santa'];
+  const ENV_KEYS = ['weather', 'sky', 'sun', 'satellites', 'flow', 'sky_events', 'next_up', 'last', 'units', 'timezone', 'idle', 'panel3', 'mentions', 'details', 'upcoming', 'nature', 'receivers', 'map', 'santa'];
   const names = ['tiles', 'env', 'events', 'idle', 'server_started', 'env.other'].concat(ENV_KEYS.map(k => 'env.' + k));
   for (const name of names) src.addEventListener(name, ev => {
     onMessage();

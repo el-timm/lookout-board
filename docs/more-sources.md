@@ -63,8 +63,10 @@ already lists, counts down from `at_epoch`, and drops them once `end_epoch`
 
 ### `nature`: recent sightings nearby (into the Birds panel by day)
 
-Same shape as a bird card, so the panel just merges them by observation time
-and calls itself "Nature nearby" when anything other than birds is present:
+Same shape as a bird card. The server merges them with the bird reports by
+observation time (`board/nature.py`: the favourite kind set on the Nature
+page is always shown, the other kinds share a cap on the six cards) and the
+panel calls itself "Nature nearby" when anything other than birds is present:
 
 ```python
 {"kind": "plant", "key": "inat-123456", "title": "Eastern Redbud", "subtitle": "Cercis canadensis",
