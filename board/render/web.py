@@ -41,6 +41,7 @@ PAGE = (Path(__file__).parent / "web.html").read_text().replace("{{ICONS}}", ICO
 # The kiosk file stays as it is (Safari 12 on the iPad); the brand icons are
 # spliced in here so Add to Home Screen gets the mark rather than a screenshot.
 KIOSK = (Path(__file__).parent / "kiosk.html").read_text().replace("<title>", ICON_TAGS + "<title>", 1)
+LED = (Path(__file__).parent / "led.html").read_text().replace("{{ICONS}}", ICON_TAGS)
 
 # /events: sections the kiosk never needs (the debug page asks with ?debug=1),
 # and how long the stream may go quiet before a ": ping" comment.
@@ -192,12 +193,17 @@ def _handler(cfg: Config, state: BoardState):
         def do_GET(self):
             path = self.path.split("?")[0]
             if path == "/":
+                # The front door: the screen or the LED view, each with a live preview, and the settings.
                 page = PAGE.replace("{{NAME}}", html.escape(cfgmod.board_name(cfg))).replace("{{WIDTH}}", str(cfg.display.width)) \
                            .replace("{{HEIGHT}}", str(cfg.display.height)) \
-                           .replace("{{LABEL}}", cfg.location.label) \
-                           .replace("{{RADIUS}}", str(cfg.aircraft.radius_nm)) \
-                           .replace("{{CEILING}}", f"{cfg.aircraft.max_alt_ft:,}" if cfg.aircraft.max_alt_ft else "any altitude")
+                           .replace("{{LABEL}}", html.escape(cfgmod.place_name(cfg) if cfg.location.place else cfg.location.label))
                 self._send(200, page.encode(), "text/html; charset=utf-8")
+            elif path == "/led":
+                page = LED.replace("{{NAME}}", html.escape(cfgmod.board_name(cfg))).replace("{{WIDTH}}", str(cfg.display.width)) \
+                          .replace("{{HEIGHT}}", str(cfg.display.height))
+                self._send(200, page.encode(), "text/html; charset=utf-8")
+            elif path == "/admin/debug":
+                self._send(200, admin.debug_page(cfg).encode(), "text/html; charset=utf-8")
             elif path == "/kiosk":
                 page = KIOSK.replace("{{WIDTH}}", str(cfg.display.width)).replace("{{HEIGHT}}", str(cfg.display.height)) \
                             .replace("{{NAME}}", html.escape(cfgmod.board_name(cfg)))
@@ -262,7 +268,7 @@ def _handler(cfg: Config, state: BoardState):
                 # The local photo cache (aircraft and trains), downscaled by the enricher.
                 name = Path(path).name
                 p = Path(cfg.enrich.cache_dir) / name
-                if name.startswith("photo-") and name.endswith(".jpg") and p.is_file():
+                if name.startswith("photo-") and name.endswith(".jpg") and p.is_file() and p.stat().st_size > 0:
                     os.utime(p, None)       # in use: restart its expiry clock
                     self.send_response(200)
                     self.send_header("Content-Type", "image/jpeg")

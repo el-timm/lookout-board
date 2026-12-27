@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{{ICONS}}<title>{{NAME}}: LED view</title>
+<style>
+  /* The LED frame as large as the window allows, with a dot mask so it reads as panels. Nothing else. */
+  html, body { height: 100%; margin: 0; background: #000; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  .wrap { position: relative; }
+  canvas { display: block; image-rendering: pixelated; }
+  .dots { position: absolute; left: 0; top: 0; pointer-events: none; background-image: radial-gradient(circle, transparent 36%, #000 44%); background-size: var(--px) var(--px); }
+</style>
+</head>
+<body>
+<div class="wrap"><canvas id="c" width="{{WIDTH}}" height="{{HEIGHT}}"></canvas><div class="dots" id="dots"></div></div>
+<script>
+(function () {
+  var c = document.getElementById('c'), ctx = c.getContext('2d'), W = {{WIDTH}}, H = {{HEIGHT}}, dots = document.getElementById('dots');
+  function size() {
+    var scale = Math.max(1, Math.floor(Math.min(window.innerWidth / W, window.innerHeight / H)));
+    c.style.width = (W * scale) + 'px'; c.style.height = (H * scale) + 'px';
+    dots.style.width = c.style.width; dots.style.height = c.style.height; dots.style.setProperty('--px', scale + 'px');
+  }
+  window.addEventListener('resize', size); size();
+  function tick() { var img = new Image(); img.onload = function () { ctx.clearRect(0, 0, W, H); ctx.drawImage(img, 0, 0); }; img.src = '/frame.png?' + Date.now(); }
+  setInterval(tick, 1000); tick();
+})();
+</script>
+</body>
+</html>

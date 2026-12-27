@@ -269,8 +269,10 @@ class Enricher:
         """
         p = self.cache_dir / f"photo-{key}.jpg"
         if p.exists():
-            os.utime(p, None)
-            return str(p)
+            if p.stat().st_size > 0:
+                os.utime(p, None)
+                return str(p)
+            p.unlink(missing_ok=True)        # an empty file: a power cut caught an earlier write; fetch again
         max_width = max_width or self.cfg.enrich.photo_max_width
         try:
             r = self.session.get(url, timeout=20)
@@ -283,7 +285,12 @@ class Enricher:
                 im.thumbnail((max_width, max_width * 10))
             buf = BytesIO()
             im.save(buf, "JPEG", quality=85)
-            p.write_bytes(buf.getvalue())
+            tmp = p.with_suffix(".jpg.tmp")
+            with open(tmp, "wb") as fp:        # written whole, flushed, then renamed: never a half file under the name
+                fp.write(buf.getvalue())
+                fp.flush()
+                os.fsync(fp.fileno())
+            os.replace(tmp, p)
             return str(p)
         except (requests.RequestException, OSError) as e:
             log.warning("photo download failed for %s: %s", key, e)

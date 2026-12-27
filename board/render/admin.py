@@ -737,11 +737,60 @@ def page_extra(cfg: Config, page_id: str, moved: str = "", rx: dict | None = Non
         saved_to = t("Everything here is saved to {path}, with its comments kept, and the running board picks a change up on its next poll.",
                      path=f"<code>{e(str(cfg.path))}</code>")
         by_hand = e(t("Ports, panel geometry, the aircraft data source, airports and rail lines are edited in that file by hand and need a restart."))
-        view = t("The engineering view at {link} shows the LED frame, the nearest aircraft and the active events.", link='<a href="/">/</a>')
+        views = (f'<div class="line"><a href="/admin/debug">{e(t("Engineering view"))}</a>: {e(t("the LED frame, the nearest aircraft the tracker can see, and the active events as the board holds them."))}</div>'
+                 f'<div class="line"><a href="/led">{e(t("LED view"))}</a>: {e(t("the LED frame alone, as large as the window allows."))}</div>'
+                 f'<div class="line"><a href="/state.json">state.json</a>: {e(t("the same data, raw."))}</div>')
         return {"before": _test_section(sources),
-                "after": (f'<section class="card"><h2>{e(t("The settings file"))}</h2><p class="help">{saved_to} {by_hand}</p>'
-                          f'<p class="help">{view}</p></section>')}
+                "after": (f'<section class="card"><h2>{e(t("Under the hood"))}</h2>{views}</section>'
+                          f'<section class="card"><h2>{e(t("The settings file"))}</h2><p class="help">{saved_to} {by_hand}</p></section>')}
     return {}
+
+
+DEBUG_BODY = """<p class="intro">{{INTRO}}</p>
+<section class="card"><h2>{{H_FRAME}}</h2>
+<div style="display:inline-block;background:#000;padding:12px;border-radius:6px;border:1px solid #333"><div style="position:relative">
+<canvas id="c" width="{{WIDTH}}" height="{{HEIGHT}}" style="display:block;image-rendering:pixelated"></canvas>
+<div id="dots" style="position:absolute;left:0;top:0;pointer-events:none;background-image:radial-gradient(circle,transparent 36%,#000 44%)"></div></div></div>
+<p class="help">{{P_FRAME}}</p></section>
+<section class="card"><h2>{{H_NEAR}}</h2><p class="help"><span id="up"></span></p>
+<div class="scroll"><table class="rx"><thead><tr><th>{{T_FLIGHT}}</th><th>{{T_TYPE}}</th><th>{{T_ALT}}</th><th>{{T_FPM}}</th><th>{{T_KT}}</th><th>{{T_NM}}</th><th>{{T_DIR}}</th><th></th></tr></thead><tbody id="near"></tbody></table></div></section>
+<section class="card"><h2>{{H_EVENTS}}</h2><pre id="ev" style="background:#000;border:1px solid #333;border-radius:4px;padding:10px 12px;font-size:12px;line-height:1.4;color:#9a9;white-space:pre-wrap;max-height:60vh;overflow:auto"></pre></section>
+<script>
+(function () {
+  var SCALE = 4, c = document.getElementById('c'), ctx = c.getContext('2d'), W = {{WIDTH}}, H = {{HEIGHT}}, dots = document.getElementById('dots');
+  c.style.width = (W * SCALE) + 'px'; c.style.height = (H * SCALE) + 'px';
+  dots.style.width = c.style.width; dots.style.height = c.style.height; dots.style.backgroundSize = SCALE + 'px ' + SCALE + 'px';
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
+  async function tick() {
+    var img = new Image(); img.onload = function () { ctx.clearRect(0, 0, W, H); ctx.drawImage(img, 0, 0); }; img.src = '/frame.png?' + Date.now();
+    try {
+      var s = await (await fetch('/state.json')).json();
+      document.getElementById('up').textContent = '{{UP}} ' + s.uptime_s + ' s';
+      document.getElementById('near').innerHTML = s.sightings.map(function (a) {
+        return '<tr style="' + (a.in_zone ? 'color:#ffb000' : '') + (a.simulated ? ';color:#e646c8' : '') + '"><td>' + esc(a.flight || a.hex) + '</td><td>' + esc(a.type) + '</td><td>' + esc(a.alt) + '</td><td>' + esc(a.rate) + '</td><td>' + (a.gs ? Math.round(a.gs) : '') + '</td><td>' + esc(a.dst) + '</td><td>' + esc(a.dir) + '</td><td>' + (a.in_zone ? '{{IN_ZONE}}' : '') + (a.simulated ? ' sim' : '') + '</td></tr>';
+      }).join('') || '<tr><td colspan="8">{{NONE}}</td></tr>';
+      document.getElementById('ev').textContent = s.events.length ? JSON.stringify(s.events, null, 1) : '{{DARK}}';
+    } catch (e) {}
+  }
+  setInterval(tick, 1000); tick();
+})();
+</script>"""
+
+
+def debug_page(cfg: Config) -> str:
+    """The engineering view, under Advanced: the LED frame, the nearest
+    aircraft the tracker can see, and the active events as the board holds
+    them, refreshed every second from /state.json."""
+    e = html.escape
+    body = (DEBUG_BODY.replace("{{WIDTH}}", str(cfg.display.width)).replace("{{HEIGHT}}", str(cfg.display.height))
+            .replace("{{INTRO}}", e(t("What the board sees right now, for anyone chasing a question. The test buttons are on the Advanced page; the screen itself is at /kiosk.")))
+            .replace("{{H_FRAME}}", e(t("The LED frame"))).replace("{{P_FRAME}}", e(t("One block per LED, exactly what the panels show; the LED view at /led fills a window with it.")))
+            .replace("{{H_NEAR}}", e(t("Aircraft the tracker can see"))).replace("{{H_EVENTS}}", e(t("Active events")))
+            .replace("{{T_FLIGHT}}", e(t("flight"))).replace("{{T_TYPE}}", e(t("type"))).replace("{{T_ALT}}", e(t("alt ft"))).replace("{{T_FPM}}", e(t("fpm")))
+            .replace("{{T_KT}}", e(t("kt"))).replace("{{T_NM}}", e(t("nm"))).replace("{{T_DIR}}", e(t("dir")))
+            .replace("{{UP}}", e(t("up"))).replace("{{IN_ZONE}}", e(t("in zone"))).replace("{{NONE}}", e(t("nothing within range"))).replace("{{DARK}}", e(t("(board dark)"))))
+    body = crumbs([("/admin", t("Home")), ("/admin/advanced", t("Advanced"))], PAGES["advanced"][2], t("Engineering view")) + body
+    return shell(cfg, "advanced", body, title=t("Engineering view"), wide=True, foot="")
 
 
 def _catalog_heading() -> str:
