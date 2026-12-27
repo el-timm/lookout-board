@@ -62,6 +62,7 @@ function t(s, kw) {
     altitude_ft: (v) => t('about {m} m; airliners cruise at 30,000 to 40,000 ft', { m: num(Math.round(v * 0.3048 / 10) * 10, 0) }),
     seconds: (v) => duration(v),
     minutes: (v) => v === 1 ? t('{n} minute of warning', { n: num(v) }) : t('{n} minutes of warning', { n: num(v) }),
+    minutes_plain: (v) => v === 1 ? t('{n} minute', { n: num(v) }) : t('{n} minutes', { n: num(v) }),
     days: (v) => {
       if (v < 7) return v === 1 ? t('{n} day', { n: num(v, 0) }) : t('{n} days', { n: num(v, 0) });
       if (v < 60) { const w = Math.round(v / 7); return w === 1 ? t('about {n} week', { n: num(w, 0) }) : t('about {n} weeks', { n: num(w, 0) }); }

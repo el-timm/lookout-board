@@ -514,8 +514,8 @@ SOURCE_TUNABLES: list[tuple] = [
 # the key (the source's own fallback). A row with no entry gets the plain control.
 SETTING_UI = {
     ("display", "name"): {"placeholder_from": ("location", "label")},
-    ("updates", "check_min"): {"unit": "min", "min": 5, "max": 1440, "step": 5, "preview": "minutes"},
-    ("display", "quiet_after_min"): {"unit": "min", "min": 0, "max": 240, "step": 5, "preview": "minutes", "zero": "off"},
+    ("updates", "check_min"): {"unit": "min", "min": 5, "max": 1440, "step": 5, "preview": "minutes_plain"},
+    ("display", "quiet_after_min"): {"unit": "min", "min": 0, "max": 240, "step": 5, "preview": "minutes_plain", "zero": "off"},
     ("aircraft", "radius_nm"): {"unit": "nm", "min": 0.5, "max": 15, "step": 0.5, "preview": "distance_nm"},
     ("aircraft", "max_alt_ft"): {"unit": "ft", "min": 1000, "max": 45000, "step": 500, "preview": "altitude_ft", "none": "No ceiling"},
     ("aircraft", "heads_up_min"): {"unit": "min", "min": 0, "max": 15, "step": 1, "preview": "minutes", "zero": "off"},
