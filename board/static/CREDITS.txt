@@ -1,1 +1,2 @@
 Constellation line data: constellations.lines.json from d3-celestial by Olaf Frohn (https://github.com/ofrohn/d3-celestial), BSD-3-Clause.
+Borders for the route map: borders.json, made by scripts/make-borders.py from Natural Earth 1:110m countries and states (https://www.naturalearthdata.com/), public domain.

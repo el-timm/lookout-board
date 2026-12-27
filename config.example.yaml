@@ -243,6 +243,10 @@ flights:
   # How long a landed flight keeps its tile, with the gate, the baggage claim
   # and how early or late it was, before dropping to the bar.
   landed_hold_min: 30
+  # The heads-up: a flight gets its tile this many minutes before it leaves
+  # the gate, with the departure counting down and the gate. 0: only from
+  # the moment it leaves the gate.
+  tile_before_min: 30
   # The Follow-a-flight button on the kiosk. false: flights are added only on
   # the settings pages (a board in a lobby, say).
   screen_add: true

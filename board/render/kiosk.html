@@ -284,10 +284,13 @@
   #follow-btn { position: fixed; right: 1.2vmin; bottom: 1.2vmin; z-index: 40; display: none; align-items: center; padding: 0.9vmin 1.8vmin 0.9vmin 1.4vmin;
     border-radius: 99px; background: rgba(18,18,18,0.86); border: 1px solid #333; color: #bbb; font-size: 2.2vmin; white-space: nowrap; cursor: pointer; }
   #follow-btn.on { display: flex; }
+  #follow-btn.lifted { bottom: 5.4vmin; }   /* above the bottom bar while the bar is on */
   #follow-btn .ico { width: 1.25em; height: 1.25em; margin-right: 0.45em; }
   #follow-btn .plus { color: var(--cyan); font-weight: 700; margin-left: 0.5em; font-size: 1.25em; line-height: 0.8; }
+  /* How many are followed: a badge on the button's shoulder. */
+  #follow-btn .count { position: absolute; top: -0.9vmin; right: -0.6vmin; min-width: 2.6vmin; height: 2.6vmin; line-height: 2.6vmin; padding: 0 0.6vmin; box-sizing: border-box;
+    border-radius: 99px; background: var(--amber); color: #000; font-size: 1.8vmin; font-weight: 700; text-align: center; }
   #mentions .m-in { white-space: nowrap; overflow: hidden; }
-  #board.follow #mentions .m-in { margin-right: 24vmin; }   /* the corner button sits over the bar's right end */
   /* The dialog: inputs, so it keeps its own taps and sits high, clear of the tablet's keyboard. */
   #fdialog { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.78); display: none; z-index: 60; }
   #fdialog.on { display: block; }
@@ -487,18 +490,23 @@ function tileHtml(tile) {
 function flightTileHtml(tile) {
   const f = tile.flight || {};
   const map = routeMapSvg(f, 'photo routemap');
-  const landed = f.state === 'landed' || f.state === 'at_gate', cancelled = f.state === 'cancelled';
-  const at = typeof f.lands_epoch === 'number' ? clockStr(f.lands_epoch) : '';
+  const cancelled = f.state === 'cancelled', big = f.big || {};
+  const at = typeof big.epoch === 'number' ? clockStr(big.epoch) : '';
   const delayCls = f.delay_min == null || Math.abs(f.delay_min) < 5 ? '' : f.delay_min < 0 ? 'early' : 'late';
   const delay = f.delay_text ? ` <span class="in ${delayCls}">${esc(f.delay_text)}</span>` : '';
+  // The big line: what the countdown counts to, by what the flight is doing.
+  const label = { departs: t('Departs'), takes_off: t('Takes off'), lands: t('Lands'), landed: t('Landed') }[big.label] || t('Lands');
   let lands = '';
   if (!cancelled && at) {
-    lands = landed ? `<div class="lands">${t('Landed')} <b>${esc(at)}</b>${delay}</div>`
-      : `<div class="lands">${t('Lands')} <b>${esc(at)}</b> <span class="in timer" data-key="${esc(tile.key)}"></span>${delay}</div>`;
+    lands = big.label === 'landed' ? `<div class="lands">${label} <b>${esc(at)}</b>${delay}</div>`
+      : `<div class="lands">${label} <b>${esc(at)}</b> <span class="in timer" data-key="${esc(tile.key)}"></span>${delay}</div>`;
   }
   const bits = [];
-  if (f.gate) bits.push(t('Gate {gate}', { gate: `<b>${esc(f.gate)}</b>` }));
-  if (f.baggage) bits.push(t('Baggage {claim}', { claim: `<b>${esc(f.baggage)}</b>` }));
+  const departing = f.state === 'scheduled' || f.state === 'taxiing';
+  if (departing && f.terminal_origin) bits.push(t('Terminal {n}', { n: `<b>${esc(f.terminal_origin)}</b>` }));
+  if (departing && f.gate_origin) bits.push(t('Gate {gate}', { gate: `<b>${esc(f.gate_origin)}</b>` }));
+  if (!departing && f.gate) bits.push(t('Gate {gate}', { gate: `<b>${esc(f.gate)}</b>` }));
+  if (!departing && f.baggage) bits.push(t('Baggage {claim}', { claim: `<b>${esc(f.baggage)}</b>` }));
   const gate = bits.length ? `<div class="gate">${bits.join(' · ')}</div>` : '';
   const longTitle = String(tile.title || '').length > 9;
   const img = tile.photo ? `<img src="${esc(tile.photo)}" alt="">` : '';
@@ -527,6 +535,11 @@ function gcPoints(a, b, n) {
   }
   return out;
 }
+// The outlines behind the route map, fetched once from this board
+// (board/static/borders.json, made by scripts/make-borders.py from Natural
+// Earth); the map is drawn again when they arrive.
+let BORDERS = null;
+fetch('/static/borders.json').then(r => r.json()).then(b => { BORDERS = b; if (model) { lastHtml = ''; render(model); } }).catch(() => {});
 function routeMapSvg(f, cls) {
   const o = f.origin || {}, d = f.destination || {};
   if (o.lat == null || d.lat == null) return '';
@@ -542,6 +555,32 @@ function routeMapSvg(f, cls) {
   const fx = v => v.toFixed(1);
   const inside = q => q[0] > 2 && q[0] < W - 2 && q[1] > 2 && q[1] < H - 2;
   let out = '';
+  // Coastlines, borders and state lines behind everything, for reference:
+  // the pieces of each line that fall in the box, one vertex past each edge.
+  if (BORDERS && BORDERS.lines) {
+    const sc = BORDERS.scale || 100;
+    const latHalf = H / 2 / s, lonHalf = W / 2 / (s * cosL);
+    const minLat = lat0 - latHalf * 1.1, maxLat = lat0 + latHalf * 1.1, minLon = lon0 - lonHalf * 1.1, maxLon = lon0 + lonHalf * 1.1;
+    const segs = [];
+    for (const line of BORDERS.lines) {
+      let cur = [], prev = null, prevIn = false;
+      for (const p of line) {
+        const lat = p[0] / sc, lon = p[1] / sc;
+        const isIn = lat >= minLat && lat <= maxLat && lon >= minLon && lon <= maxLon;
+        if (isIn) {
+          if (!prevIn && prev) cur.push(xy(prev).map(fx).join(','));
+          cur.push(xy([lat, lon]).map(fx).join(','));
+        } else if (prevIn) {
+          cur.push(xy([lat, lon]).map(fx).join(','));
+          if (cur.length > 1) segs.push(cur.join(' '));
+          cur = [];
+        }
+        prev = [lat, lon]; prevIn = isIn;
+      }
+      if (cur.length > 1) segs.push(cur.join(' '));
+    }
+    if (segs.length) out += `<g fill="none" stroke="#2b2b2b" stroke-width="0.6" stroke-linejoin="round">${segs.map(pts => `<polyline points="${pts}"/>`).join('')}</g>`;
+  }
   out += `<polyline points="${gcPoints([o.lat, o.lon], [d.lat, d.lon], 48).map(p => xy(p).map(fx).join(',')).join(' ')}" fill="none" stroke="#555" stroke-width="1.2" stroke-dasharray="3,3"/>`;
   const trail = (f.trail || []).concat(pos ? [pos] : []);
   if (trail.length > 1) out += `<polyline points="${trail.map(p => xy(p).map(fx).join(',')).join(' ')}" fill="none" stroke="#28dc50" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -1517,7 +1556,10 @@ function render(s) {
     const canAdd = !!fl.screen_add;
     board.classList.toggle('follow', canAdd);
     $('follow-btn').classList.toggle('on', canAdd);
-    if (canAdd) setHtml('follow-btn', `<span class="ico">${ICON.plane}</span>${esc(t('Follow a flight'))}<span class="plus">+</span>`);
+    $('follow-btn').classList.toggle('lifted', strip.length > 0);
+    const nFollowed = (fl.list || []).length;
+    if (canAdd) setHtml('follow-btn', `<span class="ico">${ICON.plane}</span>${esc(t('Follow a flight'))}<span class="plus">+</span>` +
+      (nFollowed ? `<span class="count" title="${esc(t('{n} followed', { n: nFollowed }))}">${nFollowed}</span>` : ''));
     if (fdOpen) renderFlightList();
     if (modalId && DETAILS[modalId]) showModal(modalId, true);
     // Timers tick in place without touching the rest of the tile: the models

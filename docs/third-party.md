@@ -15,6 +15,7 @@ the files below are not.
 | `board/static/santa/world.jpg` | "Equirectangular projection SW" by Strebe, Wikimedia Commons, resized (see `board/static/santa/CREDIT.txt`). | CC BY-SA 3.0. |
 | `board/static/sources/balloon.jpg`, `quake.jpg`, `ship.jpg`, `starlink.jpg`, `traffic.jpg` | Simple illustrations made for this project (a balloon and its sonde box, a seismograph trace, a boat at night, a Starlink train over a skyline, a night road with a warning triangle); placeholders until a real photo is available. | Part of this project, under its MIT license (see LICENSE). |
 | `board/static/brand/mark.svg`, `icon-180.png` | Drawn for this project; the PNG is made from the SVG by `scripts/make-brand-icon.py`. | The project's own. |
+| `board/static/borders.json` | Coastlines, country borders and US state lines from [Natural Earth](https://www.naturalearthdata.com/) 1:110m (`ne_110m_admin_0_countries`, `ne_110m_admin_1_states_provinces`), reduced to polylines by `scripts/make-borders.py`; the reference behind a followed flight's route map. | Public domain. |
 
 The planet and satellite pictures are shown with a credit line and a link to
 their Commons page on the board's tap-for-detail sheet; the Creative Commons

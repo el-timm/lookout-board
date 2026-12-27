@@ -188,6 +188,10 @@ class FlightsCfg:
     # A flight that has landed keeps its tile this long (gate, baggage, how
     # early or late), then drops to a line in the bottom bar.
     landed_hold_min: float = 30
+    # A flight about to leave gets its tile this many minutes before it
+    # leaves the gate (the heads-up), with the departure counting down and
+    # the gate. 0: the tile only from the moment it leaves the gate.
+    tile_before_min: float = 30
     # The Follow-a-flight button on the kiosk. Off: flights are added only
     # on the settings pages (a board in a lobby, say).
     screen_add: bool = True
@@ -465,6 +469,7 @@ TUNABLES = [
     ("enrich", "route_sanity_nm", float, "Route sanity distance", "A looked-up route must have an endpoint within this distance, or it is a stale route for a reused flight number."),
     ("enrich", "contact", "text", "Contact for lookups", "A way to reach you (an email address or a web page), sent in the User-Agent of every lookup. planespotters.net asks for one before it serves photos; Wikimedia refuses made-up ones. Blank: the lookups say only that this is a Lookout board."),
     ("enrich", "aeroapi_key", "secret", "FlightAware AeroAPI key", "Optional, from flightaware.com/aeroapi (the Personal tier is free up to $5 a month). With it a followed flight gets its schedule, gates, delays, the expected landing, and a search by route; without it the board follows a flight number once it is in the air. Also used for routes the free database does not know."),
+    ("flights", "tile_before_min", float, "Show a departing flight early", "A followed flight gets its tile this many minutes before it leaves the gate, with the departure counting down and the gate; until then it is a Next up row. 0: the tile starts when it leaves the gate."),
     ("flights", "landed_hold_min", float, "Keep a landed flight up for", "A followed flight that has landed keeps its tile this long, with the gate, the baggage claim and how early or late it was; then it drops to a line in the bottom bar for about three hours."),
     ("flights", "screen_add", bool, "Let the screen add flights", "The Follow-a-flight button at the bottom right of the kiosk. Off: flights are followed only from this page."),
     ("rail", "amtrak_heads_up_nm", float, "Warn me when a train is within", "An Amtrak train approaching within this distance gets its tile early with a countdown."),
@@ -531,6 +536,7 @@ SETTING_UI = {
     ("events", "train_hold_s"): {"unit": "s", "min": 30, "max": 900, "step": 30, "preview": "seconds"},
     ("events", "max_tiles"): {"min": 1, "max": 4, "control": "stepper"},
     ("flights", "landed_hold_min"): {"unit": "min", "min": 5, "max": 120, "step": 5, "preview": "minutes_plain"},
+    ("flights", "tile_before_min"): {"unit": "min", "min": 0, "max": 120, "step": 5, "preview": "minutes_plain", "zero": "off"},
     ("display", "nature_others_max"): {"min": 0, "max": 6, "control": "stepper", "preview": "nature_others"},
     ("display", "idle_rotate_s"): {"unit": "s", "min": 5, "max": 60, "step": 5, "preview": "seconds"},
     ("display", "brightness"): {"unit": "%", "min": 1, "max": 100, "step": 1},
@@ -642,7 +648,7 @@ ADMIN_PAGES = [
      [("display", "brightness"), ("display", "idle_rotate_s")]),
     ("aircraft", "Aircraft", "aircraft", "Which aircraft get a tile, and how early; the flights you follow.",
      [("aircraft", "radius_nm"), ("aircraft", "max_alt_ft"), ("aircraft", "heads_up_min"), ("aircraft", "military_radius_nm"),
-      ("#", "Flights you follow"), ("flights", "landed_hold_min"), ("flights", "screen_add")],
+      ("#", "Flights you follow"), ("flights", "tile_before_min"), ("flights", "landed_hold_min"), ("flights", "screen_add")],
      [("aircraft", "high_radius_nm"), ("aircraft", "arrivals_watch_nm"), ("events", "linger_s"), ("events", "cooldown_s"),
       ("aircraft", "poll_s"), ("aircraft", "api_supplement"), ("aircraft", "api_supplement_s")]),
     ("trains", "Trains", "trains", "Amtrak from the public tracker, freight from the end-of-train radio.",

@@ -64,6 +64,7 @@ STATUS_NEAR_S = 600          # within two hours of departure, or in the air
 STATUS_CLOSE_S = 300         # taxiing, the last twenty minutes, landed but not at the gate
 POSITION_S = 30              # the free feeds while it flies
 FEED_WATCH_S = 60            # the free feeds while waiting for a flight to appear (no key, or close to departure)
+FEED_BACKOFF_S = 120         # after the feeds failed or answered 429: they allow about a request a second per address
 POSITION_FALLBACK_S = 600    # AeroAPI's position when the feeds have gone quiet this long
 LANDED_FEED_GAP_S = 120      # no key: low near the destination and gone from the feeds this long means landed
 REMOVE_AFTER_LANDING_S = 3 * 3600
@@ -433,8 +434,7 @@ class FlightFollower:
     def _candidate(self, rec: dict, extra: dict | None = None) -> dict:
         """A row for the dialog's result lists and the followed list."""
         o, d = rec.get("origin") or {}, rec.get("destination") or {}
-        departs = _first((rec.get("act") or {}).get("off"), (rec.get("est") or {}).get("off"), (rec.get("est") or {}).get("out"),
-                         (rec.get("sched") or {}).get("off"), (rec.get("sched") or {}).get("out"))
+        departs = _first((rec.get("act") or {}).get("out"), self._departs_epoch(rec))
         lands = _first((rec.get("act") or {}).get("on"), (rec.get("est") or {}).get("on"), (rec.get("sched") or {}).get("on"),
                        (rec.get("sched") or {}).get("in"))
         phase, tone = self._phase(rec, time.time())
@@ -716,6 +716,8 @@ class FlightFollower:
             self._budget["position"] -= 1
             fix = self._feed_fix(rec.get("callsign") or rec.get("ident_icao") or "")
             rec["next_pos"] = now + (POSITION_S if st in ("taxiing", "airborne") else FEED_WATCH_S)
+            if fix is None:
+                rec["next_pos"] = now + FEED_BACKOFF_S          # the feeds are down or rate-limiting: ease off
             if fix:
                 self._take_fix(rec, fix, now, "feed")
             elif fix == {} and st == "airborne":
@@ -851,6 +853,11 @@ class FlightFollower:
         st = rec.get("state")
         if st in ("taxiing", "airborne"):
             return True
+        if st == "scheduled":
+            # The heads-up: a tile from this long before it leaves the gate.
+            departs = self._departs_epoch(rec)
+            before = float(self.settings.tile_before_min) * 60
+            return bool(departs and before and departs - now < before)
         if st in ("landed", "at_gate") and rec.get("landed_at"):
             hold = SIM_HOLD_S if rec.get("simulated") else float(self.settings.landed_hold_min) * 60
             return now - rec["landed_at"] < hold
@@ -937,7 +944,25 @@ class FlightFollower:
         if st == "landed":
             return (t("On the ground at {code}, taxiing to gate {gate}", code=d.get("code"), gate=rec["gate_dest"]) if rec.get("gate_dest")
                     else t("On the ground at {code}, taxiing in", code=d.get("code"))), "arrival"
+        if st == "scheduled" and self._departs_epoch(rec) and rec.get("source") != "free":
+            # The departing-soon tile: the time sits on the big line above.
+            if delay is not None and delay >= 5:
+                return t("Delayed {n} min at {code}", n=delay, code=o.get("code")), "warning"
+            if delay is not None and delay <= -5:
+                return t("Leaves {city} early", city=o.get("city") or o.get("code")), "info"
+            return t("Leaves {city} on time", city=o.get("city") or o.get("code")), "info"
         return self._phase(rec, now)
+
+    def _big(self, rec: dict, now: float) -> tuple[str, float | None]:
+        """The tile's big line: what the countdown counts to, and its wording."""
+        st = rec.get("state")
+        if st in ("landed", "at_gate"):
+            return "landed", rec.get("landed_at")
+        if st == "airborne":
+            return "lands", self._lands_epoch(rec, now)
+        if st == "taxiing":
+            return "takes_off", _first((rec.get("est") or {}).get("off"), (rec.get("sched") or {}).get("off"), self._lands_epoch(rec, now))
+        return "departs", self._departs_epoch(rec)
 
     def _geometry(self, rec: dict, now: float) -> dict:
         """Distances along the route and the progress, from the position."""
@@ -991,7 +1016,9 @@ class FlightFollower:
                 "departs_epoch": self._departs_epoch(rec), "lands_epoch": self._lands_epoch(rec, now), "landed_epoch": rec.get("landed_at"),
                 "delay_min": delay, "delay_text": self._delay_text(delay),
                 "gate": rec.get("gate_dest") or "", "terminal": rec.get("terminal_dest") or "", "baggage": rec.get("baggage") or "",
+                "gate_origin": rec.get("gate_origin") or "", "terminal_origin": rec.get("terminal_origin") or "",
                 "cancelled": bool(rec.get("cancelled")), "diverted": bool(rec.get("diverted")),
+                "big": dict(zip(("label", "epoch"), self._big(rec, now))),
                 "overhead_epoch": overhead, "home": [loc.lat, loc.lon]}
 
     def _title(self, rec: dict) -> str:
@@ -1100,7 +1127,7 @@ class FlightFollower:
                "route": f"{fb['origin']['code']} > {fb['destination']['code']}",
                "phase": phase, "tone": tone, "stats": " · ".join(stats), "stats_short": " ".join(stats[:2]),
                "dst": round(dst, 1), "kind_label": t("Followed flight"),
-               "timer_mode": "lands", "timer_epoch": fb["lands_epoch"],
+               "timer_mode": "lands", "timer_epoch": fb["big"]["epoch"],
                "details": self._details(rec, now), "flight": fb, "hex": rec.get("hex")}
         det.update(self._photo(rec))
         if rec.get("hex"):

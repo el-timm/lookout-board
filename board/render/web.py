@@ -58,7 +58,7 @@ SSE_ENV_KEYS = ("weather", "sky", "sun", "satellites", "flow", "sky_events", "ne
                 "idle", "panel3", "mentions", "details", "upcoming", "nature", "receivers", "map", "santa", "lang", "flights")
 SSE_PING_S = 15
 STATIC_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml",
-                ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
+                ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json"}
 
 # A Southwest 737 MAX 8 seen on final one evening in December 2026, as a stand-in.
 # Placed 1.3 nm south-west of the location, tracking north-east and descending,
