@@ -278,6 +278,9 @@ def board_status(cfg: Config, state, host: str) -> dict:
                  "ago": _ago(last.get("ended_epoch"), now) if last.get("ended_epoch") else (last.get("ago") or "")} if last else None,
         "tiles": len(tiles),
         "update": state.updater.status() if getattr(state, "updater", None) else None,
+        "viewers": state.viewer_count() if hasattr(state, "viewer_count") else 0,
+        "quiet": (env.get("quiet") or {}).get("since") if isinstance(env.get("quiet"), dict) else None,
+        "quiet_after_min": cfg.display.quiet_after_min,
         "kiosk_url": f"http://{host or 'localhost'}/kiosk",
         "kiosk_https": f"https://{hostname}:{cfg.display.web_tls_port}/kiosk" if cfg.display.web_tls_port else "",
     }
@@ -309,7 +312,8 @@ def page_summary(page_id: str, cfg: Config) -> str:
         panel = {"birds_day_sky_night": t("birds by day, sky by night"), "sky": t("sky all day"), "birds": t("birds all day")}[d.panel3]
         tiles = t("{n} tile at once", n=v(ev.max_tiles)) if ev.max_tiles == 1 else t("{n} tiles at once", n=v(ev.max_tiles))
         timer = t("timer {state}", state=v(t("on") if d.live_timer else t("off")))
-        return "; ".join([v(panel), tiles, timer])
+        quiet = t("quiet after {n}", n=v(_fmt(d.quiet_after_min, "min"))) if d.quiet_after_min else t("never quiet")
+        return "; ".join([v(panel), tiles, timer, quiet])
     if page_id == "aircraft":
         parts = [t("within {d}", d=v(_fmt(a.radius_nm, "nm"))),
                  t("below {alt}", alt=v(_fmt(a.max_alt_ft, "ft"))) if a.max_alt_ft else t("any altitude")]
@@ -394,6 +398,20 @@ def receivers_lines(status: dict) -> str:
                    f'<b>{e(r["device"])}</b> <span>{e(r["label"])}</span></div>' for r in s["receivers"])
 
 
+def viewers_line(s: dict) -> str:
+    """The Board card's line on who is watching; admin.js renders the same from status.json."""
+    e = html.escape
+    if s.get("quiet"):
+        since = time.strftime("%-I:%M %p", time.localtime(s["quiet"])).replace("AM", "am").replace("PM", "pm")
+        return f'<div class="line quiet">{e(t("Nobody watching since {time}; feeds slowed, lookups paused.", time=since))}</div>'
+    n = int(s.get("viewers") or 0)
+    if n:
+        return f'<div class="line">{e(t("{n} screen watching", n=n) if n == 1 else t("{n} screens watching", n=n))}</div>'
+    if s.get("quiet_after_min"):
+        return f'<div class="line">{e(t("Nobody watching; quiet after {n} min.", n=_fmt(s["quiet_after_min"])))}</div>'
+    return f'<div class="line">{e(t("Nobody watching."))}</div>'
+
+
 def update_lines(u: dict | None) -> str:
     """The Board card's version and update lines (HTML); admin.js renders the
     same shape from /admin/status.json every five seconds."""
@@ -461,6 +479,7 @@ def home_page(cfg: Config, status: dict) -> str:
             f'<section class="card" id="card-board"><h2>{e(t("Board"))}</h2>',
             f'<div class="line"><span class="state" data-status="online"><span class="dot {"ok" if online else "err"}"></span>{e(t("Online") if online else t("Offline"))}</span></div>',
             '<div class="line">' + t("up {uptime}", uptime=f'<span data-status="uptime">{e(s["uptime"])}</span>') + '</div>',
+            f'<div data-status="viewers">{viewers_line(s)}</div>',
             f'<div data-status="update">{update_lines(s.get("update"))}</div></section>',
             f'<section class="card" id="card-screen"><h2>{e(t("The screen"))}</h2>',
             f'<div class="qrwrap"><div class="qrcell">{qr}</div><div><div class="line"><a href="{e(s["kiosk_url"])}" class="url">{e(s["kiosk_url"])}</a></div>',
@@ -514,6 +533,10 @@ def page_intro(page_id: str, cfg: Config) -> str:
                      t("Up to {n} tile side by side; a single tile leaves room for the next-up column.", n=v(n)) if n == 1
                      else t("Up to {n} tiles side by side.", n=v(n)),
                      t("Live tiles {count} the seconds to closest approach.", count=v(t("count") if d.live_timer else t("do not count")))]
+        if d.quiet_after_min:
+            sentences.append(t("With no screen connected for {n}, the board goes quiet: feeds slowed, lookups paused, until one connects.", n=v(_fmt(d.quiet_after_min, "min"))))
+        else:
+            sentences.append(t("The board never goes quiet; it polls its feeds whether or not a screen is connected."))
         if d.santa:
             sentences.append(t("Santa flies on Christmas Eve."))
         return " ".join(sentences)

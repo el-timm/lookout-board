@@ -263,6 +263,13 @@ def _restart_now(cfg, state, visible, log) -> bool:
 def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, tracker, enricher,
           weather, sky, birds, sources, extras, upcoming, nature) -> None:
     next_resources = 0.0
+    # Quiet mode: nobody watching for display.quiet_after_min, so the feeds
+    # that cost network calls slow down and the lookups wait for a screen.
+    quiet_since = 0.0
+    slow_positions_next = 0.0       # Amtrak (the aircraft source paces itself through its quiet flag)
+    slow_others_next = 0.0          # birds, the extra sources, the weather
+    w = None
+    state.always_watched = "matrix" in (cfg.display.renderers or [cfg.display.renderer])
     while True:
         if cfgmod.reload_if_changed(cfg):
             i18n.activate(cfg.display.language)
@@ -289,6 +296,28 @@ def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, trac
         if time.time() >= next_resources:
             next_resources = time.time() + 300
             log_resources(receivers, log)
+        now = time.time()
+        viewers = state.viewer_count()
+        quiet_after = float(cfg.display.quiet_after_min or 0) * 60
+        if quiet_since and (viewers or not quiet_after):
+            log.info("watching again after %d min quiet: feeds back to normal, lookups resumed", (now - quiet_since) // 60)
+            quiet_since = 0.0
+            slow_positions_next = slow_others_next = 0.0
+            aircraft.quiet = False
+            for ev in list(tracker.active.values()) + ([tracker.last] if tracker.last else []):
+                if not ev.enriched:
+                    enricher.enrich(ev)
+        elif not quiet_since and quiet_after and not viewers and now - state.last_viewer_at >= quiet_after:
+            quiet_since = now
+            aircraft.quiet = True
+            log.info("quiet: nobody watching for %d min; feeds slowed, lookups paused, radios and the pass log as before", quiet_after // 60)
+        quiet = bool(quiet_since)
+        do_positions = not quiet or now >= slow_positions_next
+        do_others = not quiet or now >= slow_others_next
+        if quiet and do_positions:
+            slow_positions_next = now + 300
+        if quiet and do_others:
+            slow_others_next = now + 1800
         sightings = aircraft.fetch()
         sim_aircraft, sim_trains, sim_birds = state.take_simulations()
         sightings += sim_aircraft
@@ -299,16 +328,16 @@ def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, trac
         tracker.note_flow(sightings)
         for ev in tracker.update_aircraft(sightings):
             log.info("aircraft %s: %s %s", "entered zone" if ev.tier == "near" else "high overhead", ev.key, ev.data.get("flight"))
-        detections = [d for det in detectors for d in det.poll()] + sim_trains
+        detections = [d for det in detectors if do_positions or not isinstance(det, AmtrakDetector) for d in det.poll()] + sim_trains
         for det in detections:
             ev, started = tracker.add_train(det)
             if started:
                 log.info("train detected: %s", det)
-        for det in birds.poll() + sim_birds:
+        for det in (birds.poll() if do_others else []) + sim_birds:
             ev, started = tracker.add_bird(det)
             if started:
                 log.info("bird reported nearby: %s at %s", det.get("name"), det.get("where"))
-        more = poll_sources(sources, log)
+        more = poll_sources(sources, log) if do_others else {"tiles": [], "upcoming": [], "nature": []}
         for det in more["tiles"] + state.take_generic_simulations():
             ev, started = tracker.add_generic(det)
             if started:
@@ -324,14 +353,17 @@ def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, trac
             nature.pop(k)
         for ev in tracker.expire():
             log.info("%s event ended: %s", ev.kind, ev.key)
-        for ev in tracker.active.values():
-            if not ev.enriched:
-                enricher.enrich(ev)
+        if not quiet:                       # quiet: the lookups wait for a screen (they run on waking)
+            for ev in tracker.active.values():
+                if not ev.enriched:
+                    enricher.enrich(ev)
         enricher.purge()
         visible = tracker.visible()
         # Idle content is only fetched when it could be shown; weather and sky
         # cache themselves, so this is cheap.
-        w, s = weather.get(), sky.get()
+        if do_others or w is None:
+            w = weather.get()
+        s = sky.get()                          # computed here, no network: every pass
         idle = idle_tiles(cfg, tracker.last, w, s) if cfg.display.idle else []
         # The screen's always-on environment panel: raw weather and sky data
         # plus the last event; the browser lays it out and keeps its own clock.
@@ -367,7 +399,9 @@ def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, trac
                "map": map_features(cfg),
                "santa": extras["santa"].get() if "santa" in extras else None,
                "lang": i18n.active(),               # the language pack, for the kiosk's own t()
-               "sources": sorted(sources)}
+               "sources": sorted(sources),
+               "quiet": {"since": quiet_since} if quiet_since else None,
+               "viewers": viewers}
         env["mentions"] = [tile_model(e, cfg) for e in tracker.mentions()]
         _attach_details(env, cfg, enricher)
         for r in renderers:

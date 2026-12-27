@@ -265,6 +265,15 @@ function t(s, kw) {
     }
     const tiles = $('[data-status="tiles"]');
     if (tiles) tiles.textContent = !s.tiles ? t('On screen now: quiet') : s.tiles === 1 ? t('On screen now: {n} tile', { n: s.tiles }) : t('On screen now: {n} tiles', { n: s.tiles });
+    const vw = $('[data-status="viewers"]');
+    if (vw) {
+      let line;
+      if (s.quiet) { const d = new Date(s.quiet * 1000); line = 'Nobody watching since ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(' AM', ' am').replace(' PM', ' pm') + '; feeds slowed, lookups paused.'; }
+      else if (s.viewers) line = plural(s.viewers, 'screen') + ' watching';
+      else if (s.quiet_after_min) line = 'Nobody watching; quiet after ' + s.quiet_after_min + ' min.';
+      else line = 'Nobody watching.';
+      vw.innerHTML = `<div class="line${s.quiet ? ' quiet' : ''}">${esc(line)}</div>`;
+    }
     const upd = $('[data-status="update"]');
     if (upd && s.update && !upd.querySelector('button:disabled')) upd.innerHTML = updateLines(s.update);
   }

@@ -55,6 +55,27 @@ SSE_DEBUG_ONLY = ("sightings", "uptime_s", "events")
 SSE_ENV_KEYS = ("weather", "sky", "sun", "satellites", "flow", "sky_events", "next_up", "last", "units", "timezone",
                 "idle", "panel3", "mentions", "details", "upcoming", "nature", "receivers", "map", "santa", "lang")
 SSE_PING_S = 15
+
+
+def _keepalive(sock) -> None:
+    """TCP keepalive on a stream's socket: idle 60 s, then a probe every 20 s,
+    three misses and the connection fails, so a screen that vanished without
+    closing (asleep, off the Wi-Fi) ends its stream within about two minutes
+    instead of sitting in the viewer count until the socket buffer fills."""
+    import socket
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        tcp = socket.IPPROTO_TCP
+        if hasattr(socket, "TCP_KEEPIDLE"):
+            sock.setsockopt(tcp, socket.TCP_KEEPIDLE, 60)
+        elif hasattr(socket, "TCP_KEEPALIVE"):          # macOS names the idle time this way
+            sock.setsockopt(tcp, socket.TCP_KEEPALIVE, 60)
+        if hasattr(socket, "TCP_KEEPINTVL"):
+            sock.setsockopt(tcp, socket.TCP_KEEPINTVL, 20)
+        if hasattr(socket, "TCP_KEEPCNT"):
+            sock.setsockopt(tcp, socket.TCP_KEEPCNT, 3)
+    except OSError:
+        pass
 STATIC_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml",
                 ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 
@@ -327,6 +348,8 @@ def _handler(cfg: Config, state: BoardState):
             One thread per screen; the thread ends quietly when the screen goes."""
             debug = parse_qs(urlparse(self.path).query).get("debug", [""])[0] == "1"
             skip = () if debug else SSE_DEBUG_ONLY
+            _keepalive(self.connection)             # a tablet that sleeps is noticed within two minutes, not never
+            state.viewer_opened()
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
@@ -397,6 +420,7 @@ def _handler(cfg: Config, state: BoardState):
             except (BrokenPipeError, ConnectionResetError, OSError):
                 pass                                    # the screen went away
             finally:
+                state.viewer_closed()
                 self.close_connection = True
 
         def do_POST(self):

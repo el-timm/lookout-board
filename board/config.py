@@ -181,6 +181,14 @@ class UpdatesCfg:
     branch: str = ""                 # blank: the branch this checkout tracks
     wait_for_quiet: bool = True      # hold the restart while a tile is on the screen (15 min at most)
 
+    def __post_init__(self) -> None:
+        # YAML reads a bare `off` as False and `on` as True; take them as the words.
+        if self.mode is False:
+            self.mode = "off"
+        elif self.mode is True:
+            self.mode = "automatic"
+        self.mode = str(self.mode).strip().lower() or "automatic"
+
 
 @dataclass
 class DisplayCfg:
@@ -218,6 +226,9 @@ class DisplayCfg:
     idle_rotate_s: float = 15
     # Show a running timer on live tiles (time since the thing entered the zone).
     live_timer: bool = True
+    # With no screen connected for this many minutes, the board slows its feed
+    # polling and pauses the photo and route lookups until one connects. 0: never.
+    quiet_after_min: float = 30
     # Christmas Eve: Santa's route on the events panel from nightfall on the
     # 24th until sunrise on the 25th, computed locally (board/santa.py).
     santa: bool = True
@@ -441,6 +452,7 @@ TUNABLES = [
     ("weather", "refresh_s", float, "Weather refresh", "How often to fetch the forecast."),
     ("weather", "forecast", FORECAST_CHOICES, "Week ahead from", "Who forecasts the days ahead. The National Weather Service is the official US forecast, written by people who blend the models; the others are single computer models through Open-Meteo, which disagree with each other at a cold front. Auto picks the Weather Service inside the US."),
     ("display", "live_timer", bool, "Running timer on tiles", "Counts down to the moment of closest approach, then up from it: \"overhead in 1:20\", \"passed 0:45 ago\"."),
+    ("display", "quiet_after_min", float, "Go quiet when nobody is watching", "With no screen connected for this long, the board slows its feed polling to every 5 to 30 minutes and pauses the photo and route lookups; the radios and the pass log keep going. The first screen to connect wakes it at once. 0: never."),
     ("display", "santa", bool, "Santa on Christmas Eve", "From nightfall on December 24th until sunrise on the 25th, the events panel shows Santa's route around the world and when he reaches this location. Worked out here, no tracker service."),
     ("updates", "mode", UPDATE_MODES, "Updates from GitHub", "Automatic: when a new version is pushed, the board fetches it, installs it and restarts itself within about ten minutes, waiting for a quiet screen. Tell me first: the home page says an update is waiting and installs it on a button. Off: never looks."),
     ("updates", "check_min", float, "Check every", "How often to look for a new version. The check is one small request to GitHub."),
@@ -503,6 +515,7 @@ SOURCE_TUNABLES: list[tuple] = [
 SETTING_UI = {
     ("display", "name"): {"placeholder_from": ("location", "label")},
     ("updates", "check_min"): {"unit": "min", "min": 5, "max": 1440, "step": 5, "preview": "minutes"},
+    ("display", "quiet_after_min"): {"unit": "min", "min": 0, "max": 240, "step": 5, "preview": "minutes", "zero": "off"},
     ("aircraft", "radius_nm"): {"unit": "nm", "min": 0.5, "max": 15, "step": 0.5, "preview": "distance_nm"},
     ("aircraft", "max_alt_ft"): {"unit": "ft", "min": 1000, "max": 45000, "step": 500, "preview": "altitude_ft", "none": "No ceiling"},
     ("aircraft", "heads_up_min"): {"unit": "min", "min": 0, "max": 15, "step": 1, "preview": "minutes", "zero": "off"},
@@ -622,7 +635,7 @@ def cfg_get(cfg: "Config", section: str, key: str):
 # the test buttons are rendered by board/render/admin.py around these.
 ADMIN_PAGES = [
     ("screen", "Screen", "screen", "What the board shows, and what fills it between passes.",
-     [("display", "name"), ("display", "language"), ("display", "panel3"), ("display", "idle"), ("events", "max_tiles"), ("display", "live_timer"), ("display", "santa")],
+     [("display", "name"), ("display", "language"), ("display", "panel3"), ("display", "idle"), ("events", "max_tiles"), ("display", "live_timer"), ("display", "quiet_after_min"), ("display", "santa")],
      [("display", "brightness"), ("display", "idle_rotate_s")]),
     ("aircraft", "Aircraft", "aircraft", "Which aircraft get a tile, and how early.",
      [("aircraft", "radius_nm"), ("aircraft", "max_alt_ft"), ("aircraft", "heads_up_min"), ("aircraft", "military_radius_nm")],
