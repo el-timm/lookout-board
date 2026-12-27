@@ -194,6 +194,12 @@ class DisplayCfg:
     # start. Phones only share their location with a secure page, so the
     # settings page's "use this device's location" needs this. 0 turns it off.
     web_tls_port: int = 8443
+    # Also answer on this port, so the board's name alone reaches it
+    # (http://board.local/). Ports under 1024 need a permission: the systemd
+    # unit grants it (CAP_NET_BIND_SERVICE); a Mac or a plain `python -m
+    # board.main` run cannot bind it, and the board says so and carries on
+    # with web_port. 0: off.
+    web_front_port: int = 80
     # Tiles shown between events, in order: any of last_event (the most recent
     # event, dimmed, with how long ago it passed), weather (conditions,
     # forecast, sun and moon), sky (planets, stars, constellations overhead).

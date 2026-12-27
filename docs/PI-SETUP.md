@@ -43,8 +43,8 @@ systemctl status lookout-board
 journalctl -u lookout-board -f        # the board also keeps .cache/board.log
 ```
 
-The Mac opens `http://board.local:8080/admin`; the tablet gets
-`http://board.local:8080/kiosk` (the settings home page shows a QR code for
+The Mac opens `http://board.local/admin`; the tablet gets
+`http://board.local/kiosk` (port 8080 works too; the settings home page shows a QR code for
 it). Updates arrive on their own: the board checks GitHub every ten minutes
 (Advanced page: automatic, tell me first, or off), fast-forwards, installs any
 new requirements, proves the code imports, and restarts when the screen is
@@ -99,7 +99,7 @@ afterwards. The Radios page says which case applies to each dongle it sees.
 ### Assigning the dongles
 
 Plug the dongles in (a powered hub: three dongles are past what the Pi's
-own ports supply), open `http://board.local:8080/admin/radios`, and pick what
+own ports supply), open `http://board.local/admin/radios`, and pick what
 each serial listens to. The page says which antenna each choice wants. Saving
 writes a `receivers:` list into config.yaml and the running board starts the
 decoders on its next poll; a dongle that is unplugged later shows as absent
@@ -170,7 +170,7 @@ page.
 
 ## 5. Tablet
 
-Point it at `http://board.local:8080/kiosk`. iPad: add to home screen from
+Point it at `http://board.local/kiosk`. iPad: add to home screen from
 Safari's share menu, then Settings, Accessibility, Guided Access to pin it,
 and Display, Auto-Lock, Never while plugged in. Android or Fire tablet: Fully
 Kiosk Browser with the URL as its start page and "keep screen on".

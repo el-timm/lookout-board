@@ -164,7 +164,7 @@ scripts/install-pi.sh --radios   # also librtlsdr, readsb, traintap and AIS-catc
 
 Copy your `config.yaml` across from the computer you set it up on (it is not
 in the repository: it holds your keys and your exact location), and the
-tablet opens `http://board.local:8080/kiosk`. The full steps, the radios and
+tablet opens `http://board.local/kiosk` (port 8080 works too). The full steps, the radios and
 the LED matrix are in [docs/PI-SETUP.md](docs/PI-SETUP.md).
 
 **Updates install themselves.** The board follows the branch it was cloned

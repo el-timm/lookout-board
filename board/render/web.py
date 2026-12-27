@@ -102,6 +102,16 @@ class WebRenderer:
         server = ThreadingHTTPServer(("0.0.0.0", self.port), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         log.info("web view at http://localhost:%d/", self.port)
+        front = getattr(cfg.display, "web_front_port", 0)
+        if front and front != self.port:
+            # The name alone (http://board.local/) reaches the board on the Pi;
+            # elsewhere the port is privileged and the board just says so.
+            try:
+                plain = ThreadingHTTPServer(("0.0.0.0", front), handler)
+                threading.Thread(target=plain.serve_forever, daemon=True).start()
+                log.info("and http://localhost:%d/ (the name alone works)", front)
+            except OSError as e:
+                log.info("port %d not taken (%s); the board answers on %d", front, e.strerror or e, self.port)
         self.tls_port = cfg.display.web_tls_port
         if self.tls_port:
             try:

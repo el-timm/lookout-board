@@ -17,6 +17,9 @@ RestartSec=5
 KillMode=mixed
 TimeoutStopSec=15
 Environment=PYTHONUNBUFFERED=1
+# Lets the board answer on port 80 as well (display.web_front_port), so
+# http://board.local/ works without a port number, while running as a user.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
 
 [Install]
 WantedBy=multi-user.target

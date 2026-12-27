@@ -251,6 +251,9 @@ display:
   # start into .cache/tls). Phones only share their location with a secure
   # page, so "use this device's location" on the settings page needs it. 0: off.
   web_tls_port: 8443
+  # Also answer on this port so the name alone works (http://board.local/).
+  # Needs the systemd unit's permission; elsewhere the board skips it. 0: off.
+  web_front_port: 80
   # The third panel of the top strip (after the clock and the weather):
   # birds_day_sky_night, sky (all day), or birds (all day; needs an eBird key).
   panel3: birds_day_sky_night

@@ -97,7 +97,7 @@ if [ "$RADIOS" = 1 ]; then
 fi
 
 say "Done"
-echo "Screen:   http://$(hostname).local:8080/kiosk"
-echo "Settings: http://$(hostname).local:8080/admin"
+echo "Screen:   http://$(hostname).local/kiosk"
+echo "Settings: http://$(hostname).local/admin"
 echo "Logs:     journalctl -u lookout-board -f   and   $ROOT/.cache/board.log"
 echo "Update:   scripts/update-pi.sh"
