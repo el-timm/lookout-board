@@ -223,6 +223,11 @@ deploy/           the systemd unit
 docs/             the build plan, the Pi setup, the source contract, third-party notices
 ```
 
+The board knows when nobody is watching: with no screen connected for half
+an hour (a setting) it slows its feed polling and pauses the photo and route
+lookups, while the radios and the pass log carry on; the first screen to
+connect wakes it at once.
+
 Photos are downloaded once, downscaled, served from the board itself and kept
 while in use, so regular visitors stay cached and third-party sites are not
 hit on every pass. Every outside call is a free public service, named with

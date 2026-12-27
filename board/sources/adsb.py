@@ -46,6 +46,7 @@ PUBLIC_APIS = [
 # board has downloaded its own copy of that database.
 DB_KEYS = ("dbFlags", "r", "t", "desc", "ownOp")
 # An external readsb file older than this is a dead receiver.
+QUIET_POLL_S = 300              # the public feed while nobody watches and no radio covers the zone
 EXTERNAL_STALE_S = 15
 # How long aircraft that only the feed reported stay in the sightings between
 # supplement calls, so a slow cadence does not make them come and go.
@@ -64,6 +65,7 @@ class AircraftSource:
         self._api_last: list[dict] = [] # the feed's last answer, reused between supplement calls
         self._api_last_ts = 0.0
         self.mode = "feed"              # what the last fetch used: radio | radio+feed | feed | none
+        self.quiet = False              # nobody watching: the feed is asked every QUIET_POLL_S at most, never as a supplement
         # Radio versus feed over the last hour: when each hex was last seen by
         # each path, and how far behind the radio the feed's positions were.
         self._seen: dict[str, dict] = {}
@@ -75,8 +77,13 @@ class AircraftSource:
         now = time.time()
         local = self._local()
         if local is None:
-            raw = self._fetch_api()
-            self._api_last, self._api_last_ts = raw, now
+            if self.quiet and now < self._api_next:
+                raw = self._api_last                 # quiet: the last answer stands until the slow poll is due
+            else:
+                raw = self._fetch_api()
+                self._api_last, self._api_last_ts = raw, now
+                if self.quiet:
+                    self._api_next = now + QUIET_POLL_S
             self.mode = "feed"
             out = [self._annotate(a, "api") for a in raw if a.get("lat") is not None]
         else:
@@ -112,7 +119,7 @@ class AircraftSource:
     def _supplement(self, now: float) -> list[dict]:
         """The feed's aircraft while the radio is up: asked slowly, kept between asks."""
         c = self.cfg.aircraft
-        if c.api_supplement == "off" or not c.arrivals_watch_nm:
+        if c.api_supplement == "off" or not c.arrivals_watch_nm or self.quiet:
             self._api_last = []
             return []
         if now >= self._api_next:

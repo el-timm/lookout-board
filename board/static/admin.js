@@ -62,7 +62,7 @@ function t(s, kw) {
     altitude_ft: (v) => t('about {m} m; airliners cruise at 30,000 to 40,000 ft', { m: num(Math.round(v * 0.3048 / 10) * 10, 0) }),
     seconds: (v) => duration(v),
     minutes: (v) => v === 1 ? t('{n} minute of warning', { n: num(v) }) : t('{n} minutes of warning', { n: num(v) }),
-    minutes_plain: (v) => duration(v * 60),
+    minutes_plain: (v) => v === 1 ? t('{n} minute', { n: num(v) }) : t('{n} minutes', { n: num(v) }),
     days: (v) => {
       if (v < 7) return v === 1 ? t('{n} day', { n: num(v, 0) }) : t('{n} days', { n: num(v, 0) });
       if (v < 60) { const w = Math.round(v / 7); return w === 1 ? t('about {n} week', { n: num(w, 0) }) : t('about {n} weeks', { n: num(w, 0) }); }
@@ -266,6 +266,15 @@ function t(s, kw) {
     }
     const tiles = $('[data-status="tiles"]');
     if (tiles) tiles.textContent = !s.tiles ? t('On screen now: quiet') : s.tiles === 1 ? t('On screen now: {n} tile', { n: s.tiles }) : t('On screen now: {n} tiles', { n: s.tiles });
+    const vw = $('[data-status="viewers"]');
+    if (vw) {
+      let line;
+      if (s.quiet) { const d = new Date(s.quiet * 1000); line = 'Nobody watching since ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(' AM', ' am').replace(' PM', ' pm') + '; feeds slowed, lookups paused.'; }
+      else if (s.viewers) line = plural(s.viewers, 'screen') + ' watching';
+      else if (s.quiet_after_min) line = 'Nobody watching; quiet after ' + s.quiet_after_min + ' min.';
+      else line = 'Nobody watching.';
+      vw.innerHTML = `<div class="line${s.quiet ? ' quiet' : ''}">${esc(line)}</div>`;
+    }
     const upd = $('[data-status="update"]');
     if (upd && s.update && !upd.querySelector('button:disabled')) upd.innerHTML = updateLines(s.update);
   }
@@ -338,92 +347,6 @@ function t(s, kw) {
       setTimeout(() => { b.disabled = false; }, 1500);
     });
   });
-
-  // The Aircraft page's Flights you follow card: the list from /flights.json
-  // every 10 s, and the same look up, search, follow and remove as the kiosk's
-  // dialog (board/flights.py), for a phone.
-  const card = $('#flights-card');
-  if (card) {
-    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const date = () => ($('#fl-date') || { value: '0' }).value;
-    const row = (r, action) => {
-      const when = r.departs ? ` <span class="when">${esc(r.day ? r.day + ' ' : '')}${esc(r.departs)}${r.lands ? ' > ' + esc(r.lands) : ''}</span>` : '';
-      const btn = action === 'remove' ? `<button type="button" data-fremove="${esc(r.id)}">${esc(t('Remove'))}</button>`
-        : r.followed ? `<button type="button" disabled>${esc(t('Following'))}</button>`
-        : `<button type="button" class="primary" data-ffollow="${esc(r.fa_flight_id || '')}" data-fident="${esc(r.ident_icao || r.ident_iata || '')}">${esc(t('Follow'))}</button>`;
-      return `<div class="flrow"><div class="txt"><div class="t1"><b>${esc(r.title)}</b> ${esc(r.route)}${when}</div>` +
-        `<div class="t2 ${esc(r.tone || '')}">${esc(r.airline ? r.airline + ' · ' : '')}${esc(r.status || '')}</div></div>${btn}</div>`;
-    };
-    const get = async (url) => (await fetch(url, { cache: 'no-store' })).json();
-    const post = async (url, p) => (await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: p.toString() })).json();
-    async function refresh() {
-      try {
-        const j = await get('/flights.json');
-        const list = j.list || [];
-        $('#fl-list').innerHTML = list.length ? list.map((r) => row(r, 'remove')).join('') : `<p class="help">${esc(t('No flights followed yet.'))}</p>`;
-      } catch (e) { /* the next poll says */ }
-    }
-    function put(id, j, loading) {
-      const el = $(id); if (!el) return;
-      if (loading) { el.innerHTML = `<p class="help">${esc(loading)}</p>`; return; }
-      el.innerHTML = (j.ok ? '' : `<p class="help err">${esc(j.message || t('Nothing found.'))}</p>`) + (j.results || []).map((r) => row(r)).join('');
-    }
-    const failed = { ok: false, message: t('The board did not answer. Try again.') };
-    async function lookup() {
-      const ident = $('#fl-ident').value.trim();
-      if (!ident) { put('#fl-lookup-results', { ok: false, message: t('Type a flight number first.') }); return; }
-      put('#fl-lookup-results', null, t('Looking up {ident}...', { ident: ident.toUpperCase() }));
-      try { put('#fl-lookup-results', await get('/flights/lookup?ident=' + encodeURIComponent(ident) + '&date=' + date())); } catch (e) { put('#fl-lookup-results', failed); }
-    }
-    async function search() {
-      const from = ($('#fl-from') || { value: '' }).value.trim(), to = ($('#fl-to') || { value: '' }).value.trim();
-      if (!from || !to) { put('#fl-search-results', { ok: false, message: t('Name both airports: a code (RDU) or a city.') }); return; }
-      put('#fl-search-results', null, t('Searching...'));
-      try { put('#fl-search-results', await get('/flights/search?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to) + '&date=' + date())); } catch (e) { put('#fl-search-results', failed); }
-    }
-    card.addEventListener('click', async (ev) => {
-      const b = ev.target.closest('button'); if (!b) return;
-      if (b.id === 'fl-lookup') { lookup(); return; }
-      if (b.id === 'fl-search') { search(); return; }
-      if (b.dataset.ffollow !== undefined) {
-        const p = new URLSearchParams();
-        if (b.dataset.ffollow) p.append('fa_flight_id', b.dataset.ffollow); else p.append('ident', b.dataset.fident);
-        p.append('date', date());
-        b.disabled = true;
-        try {
-          const j = await post('/flights/follow', p);
-          say(j.message || (j.ok ? t('Following.') : t('Could not follow it.')), !j.ok);
-          if (j.ok) b.textContent = t('Following'); else b.disabled = false;
-        } catch (e) { b.disabled = false; say(t('The board did not answer.'), true); }
-        refresh();
-      } else if (b.dataset.fremove) {
-        b.disabled = true;
-        try { await post('/flights/unfollow', new URLSearchParams({ id: b.dataset.fremove })); } catch (e) { say(t('The board did not answer.'), true); }
-        refresh();
-      }
-    });
-    card.addEventListener('keydown', (ev) => {
-      if (ev.key !== 'Enter') return;
-      if (ev.target.id === 'fl-ident') { ev.preventDefault(); lookup(); }
-      else if (ev.target.id === 'fl-from' || ev.target.id === 'fl-to') { ev.preventDefault(); search(); }
-    });
-    // Airports for the From and To fields, as the browser's own suggestions.
-    let suggTimer = 0;
-    card.addEventListener('input', (ev) => {
-      if (ev.target.id !== 'fl-from' && ev.target.id !== 'fl-to') return;
-      clearTimeout(suggTimer);
-      const q = ev.target.value.trim();
-      if (q.length < 2) return;
-      suggTimer = setTimeout(async () => {
-        try {
-          const j = await get('/flights/airports?q=' + encodeURIComponent(q));
-          $('#fl-airports').innerHTML = (j.results || []).map((a) => `<option value="${esc(a.code)}">${esc(a.city || a.name)}${a.region ? ', ' + esc(a.region) : ''}</option>`).join('');
-        } catch (e) { /* no suggestions then */ }
-      }, 300);
-    });
-    refresh();
-    setInterval(refresh, 10000);
-  }
 
   const main = $('main[data-refresh]');
   if (main) {

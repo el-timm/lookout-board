@@ -295,6 +295,10 @@ display:
   idle_rotate_s: 15
   # Running timer on live tiles: time since the thing entered the zone.
   live_timer: true
+  # With no screen connected for this many minutes, the board slows its feed
+  # polling and pauses the photo and route lookups until one connects; the
+  # radios and the pass log keep going. 0: never.
+  quiet_after_min: 30
   width: 256
   height: 64
   panel_cols: 64

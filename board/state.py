@@ -33,6 +33,26 @@ class BoardState:
         self.flights = None                     # the FlightFollower, for the /flights endpoints
         self.restart_requested = ""             # set by the updater; the loop exits cleanly when the screen is quiet
         self.restart_requested_at = 0.0
+        # Screens watching: one open /events stream each. The loop goes quiet
+        # after display.quiet_after_min minutes with none (board/main.py); an LED
+        # matrix renderer counts as a screen that never goes away.
+        self.viewers = 0
+        self.always_watched = False
+        self.last_viewer_at = time.time()      # from boot, so a fresh board waits the full period
+
+    def viewer_opened(self) -> None:
+        with self.lock:
+            self.viewers += 1
+            self.last_viewer_at = time.time()
+
+    def viewer_closed(self) -> None:
+        with self.lock:
+            self.viewers = max(0, self.viewers - 1)
+            self.last_viewer_at = time.time()
+
+    def viewer_count(self) -> int:
+        with self.lock:
+            return self.viewers + (1 if self.always_watched else 0)
 
     def request_restart(self, reason: str, wait: bool = True) -> None:
         """Ask the loop for a clean exit; `wait` lets it hold for a quiet screen."""

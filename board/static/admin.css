@@ -261,6 +261,7 @@ input[type=number]:disabled { opacity: 0.5; }
 .cards.status .line { color: var(--text); }
 .cards.status .line.small { color: var(--help); font-size: 13px; margin-top: 6px; }
 .cards.status .line.update.ok { color: var(--green); }
+.cards.status .line.quiet { color: var(--yellow); }
 .cards.status .line.update.warn, .cards.status .line.small.warn { color: var(--yellow); }
 .cards.status .line.update.err { color: var(--red); }
 .cards.status .changes { margin: 4px 0 2px 18px; padding: 0; color: var(--help); font-size: 13px; line-height: 1.5; }

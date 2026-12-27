@@ -293,6 +293,9 @@ class FlightFollower:
         self._feed_index = 0
         self._dirty = False
         self._budget = {"status": 0, "position": 0}
+        # Set by the loop while nobody is watching (display.quiet_after_min):
+        # status calls three times as far apart, positions every five minutes.
+        self.quiet = False
         self._load()
 
     # Settings -------------------------------------------------------------
@@ -696,7 +699,7 @@ class FlightFollower:
                     rec["landed_at"] = rec["act"]["on"]
                 self._dirty = True
             st = self._derive_state(rec)
-            rec["next_status"] = now + self._status_cadence(rec, st, now)
+            rec["next_status"] = now + self._status_cadence(rec, st, now) * (3 if self.quiet else 1)
         elif self.has_key() and not rec.get("fa_flight_id") and now >= rec.get("next_status", 0) and self._budget["status"] > 0:
             # Followed before the key was set: pin the leg now.
             self._budget["status"] -= 1
@@ -716,6 +719,8 @@ class FlightFollower:
             self._budget["position"] -= 1
             fix = self._feed_fix(rec.get("callsign") or rec.get("ident_icao") or "")
             rec["next_pos"] = now + (POSITION_S if st in ("taxiing", "airborne") else FEED_WATCH_S)
+            if self.quiet:
+                rec["next_pos"] = now + 300
             if fix is None:
                 rec["next_pos"] = now + FEED_BACKOFF_S          # the feeds are down or rate-limiting: ease off
             if fix:
