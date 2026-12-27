@@ -36,9 +36,9 @@ _ICON_PATHS = {
     "space": '<path d="M12 3c3 2 5 6 5 11l-2 3h-6l-2-3c0-5 2-9 5-11z"/><circle cx="12" cy="10" r="1.5"/><path d="M7 17l-2 3h3M17 17l2 3h-3M10 17l2 4 2-4"/>',
     "nature": '<path d="M20 4C10 4 4 10 4 20c10 0 16-6 16-16z"/><path d="M4 20c4-4 8-8 12-12"/>',
     "traffic": '<path d="M5 21l4-18h6l4 18M12 6v2.5M12 11v2.5M12 16v2.5"/>',
-    # The views at the foot of the nav: the screen, the LED frame, the engineering page.
+    # The views at the foot of the nav: the screen, the LED frame, the front page that previews both.
     "led": '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="10" r="1"/><circle cx="16" cy="10" r="1"/><circle cx="8" cy="14" r="1"/><circle cx="12" cy="14" r="1"/><circle cx="16" cy="14" r="1"/>',
-    "engineering": '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+    "front": '<rect x="3" y="5" width="8" height="14" rx="1.5"/><rect x="13" y="5" width="8" height="14" rx="1.5"/>',
     "location": '<path d="M12 21s-7-6.5-7-11.5a7 7 0 0 1 14 0C19 14.5 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
     "lookups": '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
     "advanced": '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
@@ -106,7 +106,7 @@ def shell(cfg: Config, page_id: str, body: str, title: str = "", wide: bool = Fa
     # The ways back out of the settings: each view opens in its own tab, since
     # the screen takes the whole window and would strand these pages.
     views = "".join(f'<a href="{href}" target="_blank" rel="noopener">{icon(ic)}<span>{e(label)}</span></a>'
-                    for href, label, ic in (("/kiosk", t("Screen view"), "screen"), ("/led", t("LED view"), "led"), ("/", t("Engineering view"), "engineering")))
+                    for href, label, ic in (("/kiosk", t("Screen view"), "screen"), ("/led", t("LED view"), "led"), ("/", t("Front page"), "front")))
     nav += f'\n<div class="views" aria-label="{e(t("Views"))}">{views}</div>'
     nav += '\n<div class="status" id="navstatus"></div>'
     return (SHELL.replace("{{NAME}}", e(name)).replace("{{TITLE}}", e(t("{title}: {name}", title=title, name=name) if title else name))
