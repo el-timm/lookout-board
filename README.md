@@ -132,6 +132,10 @@ reach; the lookups that no radio can provide (the route, the airline, the
 photo) run as before. A catalog on the same page lists what else a dongle
 could listen to. Everything is digital data; nothing is voice.
 
+The exact hardware one board runs on, what we learned running it, and a
+printable tray that carries the Pi, the hub and the dongles as one unit are
+in [hardware/](hardware/).
+
 ## Quick start
 
 ```bash
