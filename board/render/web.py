@@ -418,10 +418,21 @@ def _handler(cfg: Config, state: BoardState):
                 out.write(f"event: {name}\ndata: {data}\n\n".encode())
 
             try:
+                out.write(b"retry: 2000\n\n")
                 with state.lock:
                     version = state.version
+                if version == 0:
+                    # Just started: the loop has not published yet, and a screen handed
+                    # the empty state would paint a black board. Say so, then wait.
+                    emit("waiting", json.dumps({"reason": "starting"}))
+                    out.flush()
+                    deadline = time.time() + 120
+                    while version == 0 and time.time() < deadline:
+                        version = state.wait_for_change(0, timeout=5)
+                        if version == 0:
+                            out.write(b": ping\n\n")
+                            out.flush()
                 snap = state.snapshot()                 # never hold the lock while writing to the socket
-                out.write(b"retry: 2000\n\n")
                 emit("hello", json.dumps({"server_started": int(state.started), "now": time.time(), "version": version}))
                 emit("state", json.dumps(snap))
                 out.flush()

@@ -177,6 +177,12 @@
   .nextup .flow { color: var(--grey); font-size: calc(var(--u) * 3.6); margin: calc(var(--u) * -1) 0 calc(var(--u) * 2); }
   .idle-right { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; }
   .idle-right .tile { flex: 1 1 0; }
+  /* Until the first state with data arrives: a quiet note with a slow ring, never a black board of empty headings. */
+  #loading { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; color: #888; font-size: 18px; z-index: 30; }
+  #loading.hide { display: none; }
+  #loading .ring { width: 44px; height: 44px; border-radius: 50%; border: 3px solid #222; border-top-color: var(--cyan); -webkit-animation: spin 1.1s linear infinite; animation: spin 1.1s linear infinite; }
+  @-webkit-keyframes spin { to { -webkit-transform: rotate(360deg); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
   .offline-note { color: var(--red); display: none; }
   #board.offline .offline-note { display: block; }
   /* Nothing dims (decided 2026-12-22): an offline board is announced by the red note, not by fading the panels. */
@@ -379,6 +385,7 @@
   <div class="m-titles"><div class="m-title"></div><div class="m-sub"></div><div class="m-kind"></div></div></div>
   <div class="m-rows"></div><div class="m-foot"></div></div></div>
 <div id="follow-btn"></div>
+<div id="loading"><div class="ring"></div><div id="loading-text">Getting the board ready</div></div>
 <div id="fdialog"><div class="box"><div class="x" data-fclose="1">&times;</div><div class="title"></div><div class="body"></div><div class="foot"></div></div></div>
 <script>
 // ES2017-level syntax on purpose: older iPads run older Safari, and one
@@ -1483,10 +1490,21 @@ async function checkRestart(started) {
   } catch (_) {}
   swapping = false;
 }
+// The state has data once the environment panels have something to show; an
+// empty one (a server that has not finished its first pass) is not painted.
+function hasData(s) { return !!(s && s.env && (s.env.weather || s.env.sky || s.env.sun)); }
+function loading(on, text) {
+  const el = document.getElementById('loading');
+  if (!el) return;
+  if (text) document.getElementById('loading-text').textContent = text;
+  el.classList.toggle('hide', !on);
+}
 function takeState(s) {
+  if (!hasData(s)) { loading(true, t('Getting the board ready')); return; }
   model = s; latestStarted = s.server_started;
   checkRestart(s.server_started);
   render(model);
+  loading(false);
 }
 // The fallback: the whole state over plain fetch, every 5 s, while there is
 // no stream (an older server, no EventSource, or the stream gone quiet).
@@ -1526,6 +1544,7 @@ function openStream() {
     if (typeof h.now === 'number') clockOffset = h.now * 1000 - Date.now();
     onMessage(); latestStarted = h.server_started; checkRestart(h.server_started);
   });
+  src.addEventListener('waiting', ev => { onMessage(); loading(true, t('The board is starting up')); });
   src.addEventListener('state', ev => { onMessage(); takeState(JSON.parse(ev.data)); });
   // Sections: top-level keys, and the env section one key at a time ("env.sun"
   // changes every second and is tiny; "env.weather" is large and rare).
@@ -1539,7 +1558,9 @@ function openStream() {
     else if (name.indexOf('env.') === 0) { model.env = model.env || {}; model.env[name.slice(4)] = data; }
     else model[name] = data;
     if (name === 'server_started') { latestStarted = data; checkRestart(data); }
+    if (!hasData(model)) return;
     render(model);
+    loading(false);
   });
   src.onerror = () => { if (src === es && src.readyState === 2) startPolling(); };   // gave up (404): poll now, not in 30 s
 }
