@@ -7,13 +7,14 @@
 //       http://localhost:8080 ~/Desktop admin-1 [page ...]
 //
 // Writes <dir>/<prefix>-<width>.png for /admin and <dir>/<prefix>-<page>-<width>.png
-// for every other page (default: every admin page), full page, at 390 and 1280 px.
+// for every other page (default: every admin page), full page, at 390, 1280 and 1920 px
+// (a phone, a laptop, a TV's browser; docs/screens.md).
 const path = require('path');
 const { chromium } = require('playwright');
 
 const [base = 'http://localhost:8080', dir = '.', prefix = 'admin', ...only] = process.argv.slice(2);
-const PAGES = ['', 'screen', 'aircraft', 'trains', 'radios', 'weather', 'nature', 'location', 'lookups', 'advanced'];
-const WIDTHS = [[390, 844], [1280, 800]];
+const PAGES = ['', 'screen', 'aircraft', 'trains', 'ships', 'traffic', 'radios', 'weather', 'space', 'nature', 'location', 'lookups', 'advanced'];
+const WIDTHS = [[390, 844], [1280, 800], [1920, 1080]];
 
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });

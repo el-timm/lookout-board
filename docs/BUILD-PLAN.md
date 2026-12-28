@@ -22,6 +22,11 @@ centerline within a mile or two. Until established, the tile shows the
 configured pair ("5L/5R"). Verified 2026-12-17 on synthetic finals for both
 parallels and both departure directions.
 
+**The screen is checked at every size it is opened at.** The kiosk page is
+sized from each box's smaller side with px floors on a phone; the matrix
+(phone, tablet, laptop, TV, 4K), the rules and the capture script
+(`scripts/kiosk-screenshots.cjs`) are in `docs/screens.md`.
+
 **The web preview is pixelated on purpose.** It draws one block per LED at
 the configured resolution, so it is an honest picture of the physical board.
 Sharper text and photos come only from more panels or denser panels (for

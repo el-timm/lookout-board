@@ -1401,6 +1401,7 @@
     "sunset at {time}": "sunset at {time}",
     "tanker": "tanker",
     "tap anywhere to close · closes itself in a minute": "tap anywhere to close · closes itself in a minute",
+    "tap anywhere to close · stays up until the flight has landed": "tap anywhere to close · stays up until the flight has landed",
     "terminal {n}": "terminal {n}",
     "the AIS receiver on 162 MHz": "the AIS receiver on 162 MHz",
     "the Amtrak tracker (api-v3.amtraker.com)": "the Amtrak tracker (api-v3.amtraker.com)",

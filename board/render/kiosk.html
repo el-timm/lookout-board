@@ -231,6 +231,7 @@
            padding: calc(var(--u) * 2); margin: 0 calc(var(--u) * 1.5); border: 1px solid #262626; border-radius: calc(var(--u) * 2); background: #050505; }
   #board.portrait .chart-row { flex-wrap: wrap; }
   #board.portrait .chart { flex: 1 1 45%; }
+  #board.portrait .charts.forecast .chart { flex: 1 1 22%; }   /* seven day cards: four and three, not two per row */
   .chart img { display: block; object-fit: contain; border-radius: calc(var(--u) * 1.5); }
   .chart img, .chart .n, .chart .w { flex: 0 0 auto; }   /* never squeezed by the flex column */
   .chart .n { font-size: calc(var(--u) * 4.5); color: var(--cyan); margin-top: calc(var(--u) * 1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -255,7 +256,7 @@
   #modal .m-photo { flex: 0 0 auto; margin-right: calc(var(--u) * 4); background: #000; border-radius: calc(var(--u) * 1.5); overflow: hidden; }
   #modal .m-photo img { display: block; width: 100%; height: 100%; object-fit: contain; }
   #modal .m-photo svg { display: block; width: 100%; height: 100%; }
-  #modal .m-titles { flex: 1 1 auto; min-width: 0; }
+  #modal .m-titles { flex: 1 1 auto; min-width: 0; padding-right: calc(var(--u) * 8); }   /* clear of the close cross */
   #modal .m-title { font-size: calc(var(--u) * 9); font-weight: 700; color: var(--amber); line-height: 1.1; }
   #modal .m-sub { font-size: calc(var(--u) * 4.4); color: #ddd; margin-top: calc(var(--u) * 1); }
   #modal .m-kind { font-size: calc(var(--u) * 3.2); color: var(--dim); text-transform: uppercase; letter-spacing: 0.1em; margin-top: calc(var(--u) * 1.5); }
@@ -324,6 +325,40 @@
   #fdialog .note.err { color: #ff8a8a; }
   #fdialog .none { color: var(--dim); font-size: calc(var(--u) * 3.6); padding: calc(var(--u) * 1) 0; }
   #fdialog .foot { flex: 0 0 auto; color: var(--dim); font-size: calc(var(--u) * 2.8); margin-top: calc(var(--u) * 2); text-align: right; }
+
+  /* Shapes (docs/screens.md). layout() marks the board, and the body for the
+     fixed sheet, dialog and button, as narrow (under 600 px wide), short
+     (under 500 px tall) and phone (either). Everything scales from the
+     smaller side of its box; on a phone, px floors keep type readable and
+     touch targets big enough. No clamp(): Safari 12 has none. */
+  @media (max-width: 600px), (max-height: 500px) {
+    #mentions { font-size: 12px; padding: 4px 10px; }
+    #follow-btn { font-size: 13px; padding: 7px 12px 7px 10px; right: 8px; bottom: 8px; }
+    #follow-btn .count { font-size: 11px; min-width: 16px; height: 16px; line-height: 16px; top: -6px; right: -4px; }
+  }
+  /* A narrow bar shows one item at a time (render() turns them every few seconds). */
+  body.narrow #mentions .m-in > .m { display: none; }
+  body.narrow #mentions .m-in > .m.show { display: inline-block; }
+  /* The top strip in portrait: a panel marked one-row keeps its first three cards. */
+  .panel.one-row .bodies .body-card:nth-child(n+4) { display: none; }
+  /* The sheet on a phone: the picture above the titles, one column, rows that scroll. */
+  body.narrow #modal .m-head { flex-direction: column; }
+  body.narrow #modal .m-photo { margin: 0 0 calc(var(--u) * 2.5); }
+  body.narrow #modal .m-titles { padding-right: calc(var(--u) * 9); }
+  body.phone #modal .m-rows { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  body.phone #modal .m-col { align-self: auto; }
+  body.phone #modal .m-sub { font-size: 16px; }
+  body.phone #modal .m-kind { font-size: 12px; }
+  body.phone #modal .kv { font-size: 14px; }
+  body.phone #modal .kv .k { font-size: 11px; }
+  body.phone #modal .m-foot, body.phone #fdialog .foot { font-size: 12px; }
+  body.phone #modal .x, body.phone #fdialog .x { font-size: 28px; padding: 6px 12px; }
+  /* The dialog on a phone: 16 px inputs (iOS does not zoom into them), 44 px targets, wrapping rows. */
+  body.phone #fdialog input[type=text], body.phone #fdialog button { font-size: 16px; min-height: 44px; }
+  body.phone #fdialog .chip { font-size: 14px; padding: 6px 12px; }
+  body.phone #fdialog h2 { font-size: 12px; }
+  body.phone #fdialog .frow .t1, body.phone #fdialog .frow .t2 { font-size: 14px; white-space: normal; }
+  body.phone #fdialog .note, body.phone #fdialog .none { font-size: 14px; }
 </style>
 </head>
 <body>
@@ -1280,6 +1315,12 @@ function layout() {
   // tablet is what matters.
   const portrait = board.clientHeight > board.clientWidth;
   board.classList.toggle('portrait', portrait);
+  // The shape classes (docs/screens.md): on the board, and on the body for the
+  // fixed-position sheet, dialog and button that sit outside it.
+  const narrow = board.clientWidth < 600, short = board.clientHeight < 500;
+  for (const el of [board, document.body]) {
+    el.classList.toggle('narrow', narrow); el.classList.toggle('short', short); el.classList.toggle('phone', narrow || short);
+  }
   const vmin = Math.min(board.clientWidth, board.clientHeight) / 100;
   const envEl = $('env');
 
@@ -1305,10 +1346,26 @@ function layout() {
   }
   let stripH;
   if (portrait) {
-    const row1 = Math.max(natural(now), natural(wx)), row2 = natural(sky);
+    // Two rows: Now and Weather, then the third panel. When they would not
+    // fit the strip's cap, every panel's unit shrinks so both rows fit (never
+    // clipping the second), and the third panel keeps one row of cards if it
+    // still runs long. A phone has room for one row of cards from the start.
+    const cap = board.clientHeight * 0.45 - 6 * vmin;
+    sky.classList.toggle('one-row', narrow);
+    let row1 = Math.max(natural(now), natural(wx)), row2 = natural(sky);
+    if (row1 + row2 > cap && !sky.classList.contains('one-row')) {
+      sky.classList.add('one-row');                      // the cheaper cut first: the third panel's second row of cards
+      row2 = natural(sky);
+    }
+    if (row1 + row2 > cap) {
+      const k = Math.max(0.6, cap / (row1 + row2));
+      for (const p of panels) { const w = p.clientWidth; if (w) p.style.setProperty('--u', (Math.min(w, board.clientHeight * 0.4) * k / 100) + 'px'); }
+      row1 = Math.max(natural(now), natural(wx)); row2 = natural(sky);
+    }
     now.style.height = wx.style.height = row1 + 'px'; sky.style.height = row2 + 'px';
     stripH = row1 + row2 + 6 * vmin;
   } else {
+    sky.classList.remove('one-row');
     const h = Math.max.apply(null, panels.map(natural));
     for (const p of panels) p.style.height = h + 'px';
     stripH = h + 4 * vmin;
@@ -1324,16 +1381,23 @@ function layout() {
     const u = row ? Math.min(w * 0.55, h * 0.9) : Math.min(w * 1.1, h * 0.8);
     t.style.setProperty('--u', (u / 100) + 'px');
     const photo = t.querySelector('.photo');
-    if (photo) photo.style.maxHeight = Math.round(h * (row ? 0.9 : 0.48)) + 'px';
+    const photoCap = Math.round(h * (row ? 0.9 : narrow ? 0.4 : 0.48));   // stacked on a phone: the text keeps three lines of room
+    if (photo) photo.style.maxHeight = photoCap + 'px';
     // A route map is an inline SVG: old Safari gives it no height of its own,
     // so it gets the photo's 16:9 in pixels, within the same cap.
     if (photo && photo.classList.contains('routemap') && photo.clientWidth) {
-      photo.style.height = Math.min(Math.round(photo.clientWidth * 9 / 16), Math.round(h * (row ? 0.9 : 0.48))) + 'px';
+      photo.style.height = Math.min(Math.round(photo.clientWidth * 9 / 16), photoCap) + 'px';
     }
   }
 
-  // The column's type scales with its width: 1 unit per 1/58 of it.
-  for (const col of events.querySelectorAll('.nextup')) { if (col.clientWidth) col.style.setProperty('--u', (col.clientWidth / 58) + 'px'); }
+  // The column's type scales with its width: 1 unit per 1/58 of it. Stacked
+  // above the tile in portrait it may take 45 % of the height, so the unit is
+  // also held to what fits a heading and two rows there (about 36 units).
+  for (const col of events.querySelectorAll('.nextup')) {
+    if (!col.clientWidth) continue;
+    const byHeight = portrait ? events.clientHeight * 0.45 / 36 : Infinity;
+    col.style.setProperty('--u', Math.min(col.clientWidth / 58, byHeight) + 'px');
+  }
   // The next-up column shows only rows that fit whole: the first row that would
   // be clipped is hidden with everything after it, and a heading left with
   // nothing under it goes too.
@@ -1354,7 +1418,10 @@ function layout() {
   // Constellation figures: explicit heights down to the image.
   for (const c of events.querySelectorAll('.charts')) {
     unit(c, 0.8);
-    c.style.height = events.clientHeight + 'px';
+    // The charts fill their box: the idle area beside (or, in portrait,
+    // below) the Next up column, not the whole events region.
+    const box = c.parentElement && c.parentElement.classList.contains('idle-right') ? c.parentElement : events;
+    c.style.height = box.clientHeight + 'px';
     const h2 = c.querySelector('h2'), credit = c.querySelector('.credit'), rowEl = c.querySelector('.chart-row');
     const pad = parseFloat(getComputedStyle(c).paddingTop) || 0;
     const rowH = c.clientHeight - 2 * pad - (h2 ? h2.offsetHeight : 0) - (credit ? credit.offsetHeight : 0) - 2;
@@ -1474,8 +1541,17 @@ function openStream() {
   });
   src.onerror = () => { if (src === es && src.readyState === 2) startPolling(); };   // gave up (404): poll now, not in 30 s
 }
+// The narrow bar's turn: which item shows, and when it last changed.
+let barIndex = 0, barCount = 0, barTurned = 0;
+function turnBar() {
+  if (!document.body.classList.contains('narrow') || barCount < 2 || Date.now() - barTurned < 6000) return;
+  barTurned = Date.now();
+  barIndex = (barIndex + 1) % barCount;
+  for (const el of $('mentions').querySelectorAll('.m-in > .m')) el.classList.toggle('show', parseInt(el.getAttribute('data-bi') || '0', 10) === barIndex);
+}
 function supervise() {
   const now = Date.now();
+  turnBar();
   if (window.EventSource) {
     if (es && es.readyState === 2 && now - lastOpen > 10000) openStream();
     if (now - lastMsg > 30000) startPolling();
@@ -1538,30 +1614,46 @@ function render(s) {
     // to see: high fliers, and when two tiles cover the next-up column, the
     // aircraft and trains due (never the sun, moon or satellites: those are
     // already on screen in the top strip).
-    const strip = (e.mentions || []).map(m => `<span class="m"${tap('tile:' + m.key, { title: m.title, sub: m.subtitle, kind: t('High flier'), rows: m.details || [] })}><span class="ico plane">${ICON.plane}</span><b>${esc(m.title)}</b> ${esc(m.subtitle)}` +
+    const mentions = (e.mentions || []).map(m => `<span class="m"${tap('tile:' + m.key, { title: m.title, sub: m.subtitle, kind: t('High flier'), rows: m.details || [] })}><span class="ico plane">${ICON.plane}</span><b>${esc(m.title)}</b> ${esc(m.subtitle)}` +
       `${m.detail ? ' · ' + esc(m.detail) : ''}${m.route_known ? ` · <span class="r">${esc(m.route)}</span>` : ''} · ${esc(m.stats)}</span>`);
     const coming = timeline.filter(i => i.kind === 'aircraft' || i.kind === 'train' || i.strip);
-    if (shown.length >= 2 && coming.length) {
-      strip.unshift(`<span class="m"><span class="lbl">${t('Next up')}</span>${coming.slice(0, 3).map(i =>
-        `<span class="m"${i.tap || ''}><span class="ico plane">${i.icon}</span><b>${i.t1}</b> <span class="when"${nuAttrs(i)}>${esc(whenText(i))}</span>${i.t2 ? ' · ' + i.t2 : ''}</span>`).join('')}</span>`);
-    }
+    const nextItems = (shown.length >= 2 && coming.length) ? coming.slice(0, 3).map(i =>
+      `<span class="m"${i.tap || ''}><span class="ico plane">${i.icon}</span><b>${i.t1}</b> <span class="when"${nuAttrs(i)}>${esc(whenText(i))}</span>${i.t2 ? ' · ' + i.t2 : ''}</span>`) : [];
     // Followed flights after their tile: landed, cancelled, or waited for.
     const fl = e.flights || {};
-    for (const l of (fl.lines || [])) {
-      strip.push(`<span class="m"${tap('line:' + l.key, { title: l.title, sub: l.sub, kind: t('Followed flight'), photo: l.photo, rows: l.details || [] })}><span class="ico plane">${ICON.plane}</span><b>${esc(l.title)}</b> ${esc(l.text)}</span>`);
-    }
+    const lines = (fl.lines || []).map(l =>
+      `<span class="m"${tap('line:' + l.key, { title: l.title, sub: l.sub, kind: t('Followed flight'), photo: l.photo, rows: l.details || [] })}><span class="ico plane">${ICON.plane}</span><b>${esc(l.title)}</b> ${esc(l.text)}</span>`);
+    // A wide bar holds everything on one line, the Next up items grouped under
+    // their label; a narrow one (a phone) shows one item at a time and turns
+    // through them every few seconds (supervise()), each Next up item on its own.
+    const narrowBar = board.clientWidth < 600;
+    const label = `<span class="lbl">${t('Next up')}</span>`;
+    const strip = narrowBar
+      ? nextItems.map(h => `<span class="m">${label}${h}</span>`).concat(mentions, lines)
+      : (nextItems.length ? [`<span class="m">${label}${nextItems.join('')}</span>`] : []).concat(mentions, lines);
+    barCount = strip.length;
+    if (barIndex >= barCount) barIndex = 0;
     $('mentions').classList.toggle('on', strip.length > 0);
-    setHtml('mentions', `<div class="m-in">${strip.join('')}</div>`);
-    // The corner button, when the settings allow the screen to add flights.
+    setHtml('mentions', `<div class="m-in">${strip.map((h, i) => h.replace('<span class="m"', `<span class="m${i === barIndex ? ' show' : ''}" data-bi="${i}"`)).join('')}</div>`);
+    // The corner button, when the settings allow the screen to add flights;
+    // above the bar while the bar is on.
     const canAdd = !!fl.screen_add;
     board.classList.toggle('follow', canAdd);
     $('follow-btn').classList.toggle('on', canAdd);
-    $('follow-btn').classList.toggle('lifted', strip.length > 0);
+    $('follow-btn').style.bottom = strip.length ? ($('mentions').offsetHeight + 6) + 'px' : '';
     const nFollowed = (fl.list || []).length;
     if (canAdd) setHtml('follow-btn', `<span class="ico">${ICON.plane}</span>${esc(t('Follow a flight'))}<span class="plus">+</span>` +
       (nFollowed ? `<span class="count" title="${esc(t('{n} followed', { n: nFollowed }))}">${nFollowed}</span>` : ''));
     if (fdOpen) renderFlightList();
+    // The open sheet follows the data. A followed flight's sheet is sticky: it
+    // moves with the flight from its tile to its bar line, and closes only
+    // when the flight has left the board (landed and past the hold) or on a tap.
     if (modalId && DETAILS[modalId]) showModal(modalId, true);
+    else if (modalId && /^(tile|line|up):flight-/.test(modalId)) {
+      const key = modalId.replace(/^(tile|line|up):/, '');
+      const next = ['tile:' + key, 'line:' + key, 'up:' + key].filter(k => DETAILS[k])[0];
+      if (next) { modalId = next; showModal(next, true); } else closeModal();
+    }
     // Timers tick in place without touching the rest of the tile: the models
     // by key for the tick, then the first tick now so no corner is blank.
     tileByKey = {};
@@ -1577,14 +1669,25 @@ function showModal(id, refresh) {
   const d = DETAILS[id]; if (!d) return;
   const m = $('modal'), sheet = m.querySelector('.sheet');
   const W = board.clientWidth, H = board.clientHeight;
-  const sw = Math.round(Math.min(W * 0.86, 1100)), sh = Math.round(H * 0.86);
+  // The shape (docs/screens.md): a phone gets a wider, taller sheet, its unit
+  // from the smaller side (never the height alone: a tall narrow screen would
+  // make giant titles), with a floor; its rows may scroll.
+  const narrow = W < 600, short = H < 500, phone = narrow || short;
+  const sw = Math.round(Math.min(W * (narrow ? 0.94 : 0.86), 1100)), sh = Math.round(H * (phone ? 0.92 : 0.86));
   sheet.style.width = sw + 'px'; sheet.style.height = sh + 'px'; sheet.style.left = Math.round((W - sw) / 2) + 'px'; sheet.style.top = Math.round((H - sh) / 2) + 'px';
-  sheet.style.setProperty('--u', (sh * 0.9 / 100) + 'px');
+  sheet.style.setProperty('--u', Math.max(phone ? 3.2 : 0, Math.min(sw, sh) * 0.9 / 100) + 'px');
   // The picture slot: a photo is 3:2, a tall one portrait, a map and photo
   // 2.3:1, three parts 3.4:1; the wide ones shrink so the title keeps room.
+  // On a narrow screen the picture takes the full width above the titles.
   const ratio = d.tall ? 0.72 : d.wide3 ? 3.4 : d.wide ? 2.3 : d.map ? 2.0 : 1.5;
-  let ph = Math.round(sh * (d.tall ? 0.42 : d.map ? 0.4 : 0.3)), pw = Math.round(ph * ratio);
-  if (pw > sw * 0.58) { pw = Math.round(sw * 0.58); ph = Math.round(pw / ratio); }
+  const pad = parseFloat(getComputedStyle(sheet).paddingLeft) || 0;
+  let ph, pw;
+  if (narrow) {
+    pw = sw - 2 * pad; ph = Math.min(Math.round(pw / ratio), Math.round(sh * 0.36)); pw = Math.round(ph * ratio);
+  } else {
+    ph = Math.round(sh * (short ? 0.28 : d.tall ? 0.42 : d.map ? 0.4 : 0.3)); pw = Math.round(ph * ratio);
+    if (pw > sw * 0.58) { pw = Math.round(sw * 0.58); ph = Math.round(pw / ratio); }
+  }
   const rows = d.body ? [d.body] : (d.rows || []).map(r => `<div class="kv"><div class="k">${esc(r[0])}</div><div class="v">${esc(r[1])}</div></div>`);
   const pic = d.photo ? `<img src="${esc(d.photo)}" alt="">` : (d.svg || (d.icon && ICON[d.icon] ? ICON[d.icon] : ''));
   const html = `${pic}|${d.title}|${d.sub}|${d.kind}|${rows.join('')}`;
@@ -1598,22 +1701,31 @@ function showModal(id, refresh) {
   sheet.querySelector('.m-sub').textContent = d.sub || '';
   sheet.querySelector('.m-kind').textContent = d.kind || '';
   const rowsEl = sheet.querySelector('.m-rows'), n = rows.length;
-  const cols = (d.body || n <= 6 || sw < 700) ? 1 : (n > 14 && sw >= 800) ? 3 : 2, per = Math.ceil(n / cols);
+  const cols = (d.body || n <= 6 || sw < 560) ? 1 : (n > 14 && sw >= 900) ? 3 : 2, per = Math.ceil(n / cols);
   const colHtml = [];
   for (let c = 0; c < cols; c++) colHtml.push(`<div class="m-col">${rows.slice(c * per, (c + 1) * per).join('')}</div>`);
   rowsEl.innerHTML = colHtml.join('');
   const colEls = Array.prototype.slice.call(rowsEl.children);
-  for (const c of colEls) c.style.height = rowsEl.clientHeight + 'px';
-  // Shrink the row type until every row is on screen (no scrolling on a kiosk).
-  let r = sh * 0.9 / 100;
+  let r = Math.min(sw, sh) * 0.9 / 100;
   rowsEl.style.setProperty('--r', r + 'px');
-  // Exact: the last row's bottom edge against the column's (scrollHeight never
-  // reports less than the box, so it cannot tell "fits" from "just fits").
-  const limit = rowsEl.getBoundingClientRect().bottom + 0.5;
-  const over = () => colEls.some(c => c.lastElementChild && c.lastElementChild.getBoundingClientRect().bottom > limit);
-  for (let i = 0; i < 20 && over(); i++) { r *= 0.94; rowsEl.style.setProperty('--r', r + 'px'); }
-  sheet.querySelector('.m-foot').textContent = t('tap anywhere to close · closes itself in a minute');
-  if (!refresh) { clearTimeout(modalTimer); modalTimer = setTimeout(closeModal, 60000); }
+  if (!phone) {
+    for (const c of colEls) c.style.height = rowsEl.clientHeight + 'px';
+    // Shrink the row type until every row is on screen (no scrolling on a kiosk).
+    // Exact: the last row's bottom edge against the column's (scrollHeight never
+    // reports less than the box, so it cannot tell "fits" from "just fits").
+    const limit = rowsEl.getBoundingClientRect().bottom + 0.5;
+    const over = () => colEls.some(c => c.lastElementChild && c.lastElementChild.getBoundingClientRect().bottom > limit);
+    for (let i = 0; i < 20 && over(); i++) { r *= 0.94; rowsEl.style.setProperty('--r', r + 'px'); }
+  } else {
+    // A phone is in a hand, not on a wall: the rows keep a readable size and scroll.
+    for (const c of colEls) c.style.height = '';
+    rowsEl.scrollTop = 0;
+  }
+  // A followed flight's sheet stays up (someone is watching it come in); every
+  // other sheet closes itself after a minute so a walk-away never leaves it stuck.
+  const sticky = /^(tile|line|up):flight-/.test(id);
+  sheet.querySelector('.m-foot').textContent = sticky ? t('tap anywhere to close · stays up until the flight has landed') : t('tap anywhere to close · closes itself in a minute');
+  if (!refresh) { clearTimeout(modalTimer); if (!sticky) modalTimer = setTimeout(closeModal, 60000); }
 }
 function closeModal() { modalId = null; modalHtml = ''; clearTimeout(modalTimer); $('modal').classList.remove('on'); }
 
@@ -1627,9 +1739,14 @@ function fdTouch() { clearTimeout(fdTimer); fdTimer = setTimeout(closeFlights, 1
 function openFlights() {
   const m = $('fdialog'), box = m.querySelector('.box');
   const W = board.clientWidth, H = board.clientHeight;
-  const sw = Math.round(Math.min(W * 0.86, 900)), sh = Math.round(H * 0.6);
-  box.style.width = sw + 'px'; box.style.height = sh + 'px'; box.style.left = Math.round((W - sw) / 2) + 'px'; box.style.top = Math.round(H * 0.03) + 'px';
-  box.style.setProperty('--u', (Math.min(sh * 0.9, sw * 0.6) / 100) + 'px');
+  // The shape (docs/screens.md): a phone gets nearly the whole width, most
+  // of the height (the body scrolls), and a floor on the unit; a short screen
+  // (a phone on its side) most of the height too. The box sits high so a
+  // tablet's or phone's keyboard clears the fields.
+  const narrow = W < 600, short = H < 500;
+  const sw = Math.round(narrow ? W * 0.96 : Math.min(W * 0.86, 900)), sh = Math.round(H * (narrow ? 0.84 : short ? 0.92 : 0.6));
+  box.style.width = sw + 'px'; box.style.height = sh + 'px'; box.style.left = Math.round((W - sw) / 2) + 'px'; box.style.top = Math.round(H * (short ? 0.04 : narrow ? 0.02 : 0.03)) + 'px';
+  box.style.setProperty('--u', Math.max(narrow || short ? 3.4 : 0, Math.min(sh * 0.9, sw * 0.6) / 100) + 'px');
   fdState.lookup = fdState.search = null; fdState.lookupNote = fdState.searchNote = '';
   closeModal();
   fdOpen = true; m.classList.add('on');

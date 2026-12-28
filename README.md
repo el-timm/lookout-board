@@ -202,7 +202,8 @@ cloud: the board is one process on your network, and the page it serves
 loads nothing from the internet. Updates reach the screen over Server-Sent
 Events, so a pass appears the second it is detected and the tablet costs
 about a kilobyte a second to keep current. The screen page is written to the
-2017 JavaScript an old iPad can run.
+2017 JavaScript an old iPad can run, and is checked at phone, tablet, laptop
+and TV sizes ([docs/screens.md](docs/screens.md)).
 
 ```
 board/
