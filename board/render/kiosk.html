@@ -93,6 +93,7 @@
   .body-card.event .n { color: var(--cyan); }
   .body-card.event .noimg { padding: 10%; }
   .body-card img { object-fit: cover; }
+  .body-card.planet img { width: 100%; object-fit: contain; }   /* a planet picture is shown whole: Saturn's rings are the point */
   /* Bird cards: long names wrap to two lines; the place stays on one. */
   .body-card.bird .n { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.05; }
   .body-card.bird .w { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -134,6 +135,7 @@
   .m-map.two { justify-content: flex-start; }
   .m-map.two .skymap { flex: 0 0 43.5%; width: 43.5%; height: 100%; }
   .m-map.two img { flex: 1 1 0; min-width: 0; width: 0; height: 100%; object-fit: cover; margin-left: 2%; border-radius: 6px; }
+  .m-map.two.planet img { object-fit: contain; }
   /* Plan map, sky map and photo: two squares on the slot's height, the photo takes the rest. */
   .m-map.parts2, .m-map.parts3 { justify-content: flex-start; }
   .m-map.parts2 .skymap { flex: 0 0 43.5%; width: 43.5%; height: 100%; }
@@ -984,7 +986,7 @@ function skyCard(image, name, when, where, cls, icon, tapAttr) {
 function bodyPicture(name, az, alt, image) {
   const img = image ? `<img src="${esc(image)}" alt="">` : '';
   if (az == null || alt == null) return { photo: image };
-  const map = `<div class="m-map${img ? ' two' : ''}">${skyMapSvg(null, { az: az, alt: alt }, { steady: true, label: name })}${img}</div>`;
+  const map = `<div class="m-map${img ? ' two planet' : ''}">${skyMapSvg(null, { az: az, alt: alt }, { steady: true, label: name })}${img}</div>`;
   return { svg: map, photo: null, wide: !!img };
 }
 // The pass entry (rise, peak, set) for a satellite, for the sky map.
@@ -1259,7 +1261,7 @@ function env(e) {
     // keeps a card; planets up to three; passes fill what is left.
     const soonEv = evs.filter(x => x.days <= 2).slice(0, 2).map(evCard);
     const nearEv = evs.filter(x => x.days > 2 && x.days <= 14).slice(0, 1).map(evCard);
-    const planetCards = bodies.slice(0, 3).map(b => skyCard(b.image, b.name, dayLabel, b.where, null, null, b.tap));
+    const planetCards = bodies.slice(0, 3).map(b => skyCard(b.image, b.name, dayLabel, b.where, 'planet', null, b.tap));
     const live = sat ? (sat.live || []).filter(l => l.visible)[0] : null;
     const passes = live ? [passCard(null, live)] : [];
     for (const n of (sat ? sat.next || [] : [])) { if (soonEv.length + nearEv.length + planetCards.length + passes.length >= 6) break; passes.push(passCard(n)); }
