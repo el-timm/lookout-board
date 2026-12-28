@@ -105,6 +105,11 @@ class Tracker:
         # Hexes of followed flights with a tile up (board/flights.py): their
         # aircraft events get no tile, mention or next-up row of their own.
         self.suppress_hex: set[str] = set()
+        # Where every aircraft the feed shows has been lately, by hex, so a tile
+        # that starts at the zone edge can draw the trail from the first sighting
+        # out at the watch radius, not from the zone edge.
+        self._recent: dict[str, list] = {}       # hex -> [(time, lat, lon, alt_ft), ...]
+        self._recent_pruned = 0.0
 
     def _suppressed(self, e: Event) -> bool:
         return e.kind == "aircraft" and (e.data.get("hex") or "").lower() in self.suppress_hex
@@ -143,6 +148,7 @@ class Tracker:
         """Returns events that started on this update."""
         now = time.time()
         started = []
+        self._remember(aircraft, now)
         for a in aircraft:
             tier = self.tier_of(a)
             if tier is None:
@@ -157,6 +163,7 @@ class Tracker:
             if ev:
                 if ev.tier == "soon" and tier == "soon":
                     ev.last_seen, ev.data = now, a       # still lined up: keep the countdown fresh
+                    ev.note_position()                    # the approach belongs on the map too
                     continue
                 if tier == "soon":
                     continue                              # an existing near/high event stays what it is
@@ -172,6 +179,7 @@ class Tracker:
                 continue        # simulated sightings ("expires") bypass the cooldown
             ev = Event(kind="aircraft", key=key, first_seen=now, last_seen=now, data=a, tier=tier)
             ev.note_altitude()
+            ev.trail = [p for p in self._recent.get(key, []) if now - p[0] <= self.RECENT_KEEP_S]
             ev.note_position()
             self.active[key] = ev
             # A heads-up that never arrives gets only a short cooldown, so a
@@ -179,6 +187,27 @@ class Tracker:
             self._cooldown_until[key] = now + (60 if tier == "soon" else self.cfg.events.cooldown_s)
             started.append(ev)
         return started
+
+    RECENT_KEEP_S = 20 * 60                       # how far back a new tile's trail reaches
+    RECENT_MAX = 240                              # fixes kept per aircraft; thinned like a trail
+
+    def _remember(self, aircraft: list[dict], now: float) -> None:
+        """Keep each sighted aircraft's recent fixes, event or not."""
+        for a in aircraft:
+            key, lat, lon = a.get("hex"), a.get("lat"), a.get("lon")
+            if not key or lat is None or lon is None:
+                continue
+            alt = a.get("alt_geom") if isinstance(a.get("alt_geom"), (int, float)) else a.get("alt_baro")
+            pts = self._recent.setdefault(key, [])
+            if pts and now - pts[-1][0] < 4 and abs(pts[-1][1] - lat) < 0.0005 and abs(pts[-1][2] - lon) < 0.0005:
+                continue
+            pts.append((now, lat, lon, alt if isinstance(alt, (int, float)) else None))
+            if len(pts) > self.RECENT_MAX:
+                self._recent[key] = pts[::2]
+        if now - self._recent_pruned > 60:
+            self._recent_pruned = now
+            for key in [k for k, pts in self._recent.items() if not pts or now - pts[-1][0] > self.RECENT_KEEP_S]:
+                del self._recent[key]
 
     # Flow: which way the main airport is landing -------------------------
 

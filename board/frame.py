@@ -14,6 +14,7 @@ from pathlib import Path
 
 from PIL import BdfFontFile, Image, ImageDraw, ImageFont
 
+from board.enrich import flight_name
 from board.config import Config
 from board.geo import compass
 from board.i18n import t
@@ -128,7 +129,7 @@ def tile_model(ev: Event, cfg: Config, dim: bool = False) -> dict:
         m["map"] = aircraft_map(ev, cfg)
         stats = dict(alt=f"{int(a.get('alt_baro') or 0):,}", gs=int(a.get('gs') or 0), nm=f"{a['dst']:.1f}", dir=compass(a['dir']))
         m.update({
-            "title": i.get("callsign") or i.get("registration") or ev.key.upper(),
+            "title": flight_name(i) or i.get("callsign") or i.get("registration") or ev.key.upper(),
             "subtitle": i.get("airline") or i.get("owner") or (t("Military aircraft") if i.get("military") else ""),
             "detail": i.get("type_name") or i.get("type") or "",
             "detail2": i.get("registration") or "",

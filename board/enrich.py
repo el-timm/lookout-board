@@ -8,6 +8,7 @@ only when the route is still unknown).
 from __future__ import annotations
 
 import json
+import re
 import logging
 import os
 import random
@@ -74,6 +75,7 @@ class Enricher:
             return {}
         return {
             "airline": (fr.get("airline") or {}).get("name"),
+            "flight_iata": fr.get("callsign_iata"),      # DL1119: the marketed flight, as a passenger knows it
             "origin": _airport(fr.get("origin")),
             "destination": _airport(fr.get("destination")),
             "route_source": "adsbdb",
@@ -171,6 +173,8 @@ class Enricher:
                  (f.get("origin") or {}).get("code_iata"), (f.get("destination") or {}).get("code_iata"))
         # AeroAPI names the airline only by code; the name comes from the other sources.
         return {
+            "flight_iata": f.get("ident_iata"),
+            "codeshares": [c for c in (f.get("codeshares_iata") or []) if c],
             "origin": _aeroapi_airport(f.get("origin")),
             "destination": _aeroapi_airport(f.get("destination")),
             "route_source": "aeroapi",
@@ -211,7 +215,7 @@ class Enricher:
                 # (no endpoint near here, or the main airport at the wrong end
                 # for what the aircraft is doing) cannot be this flight.
                 log.info("adsbdb route for %s does not fit (direction %s), ignoring", a["flight"], direction)
-                route = {k: v for k, v in route.items() if k == "airline"}
+                route = {k: v for k, v in route.items() if k in ("airline", "flight_iata")}   # the name is right even when the leg is not
             info.update(route)
             if not info.get("origin"):
                 info.update(self.aeroapi_route(a["flight"], direction))
@@ -471,6 +475,22 @@ def _airport(ap: dict | None) -> dict | None:
     return {"iata": ap.get("iata_code"), "icao": ap.get("icao_code"),
             "city": ap.get("municipality"), "name": ap.get("name"),
             "lat": ap.get("latitude"), "lon": ap.get("longitude")}
+
+
+def marketed(code: str | None) -> str | None:
+    """"DL1119" as a passenger reads it: "DL 1119". The two-character IATA
+    airline code (letters or digits: DL, B6, 9E) and the flight number apart.
+    Anything else (a callsign, a registration) comes back unchanged."""
+    if not code:
+        return None
+    m = re.match(r"^([A-Z0-9]{2})(\d{1,4}[A-Z]?)$", code.strip().upper())
+    return f"{m.group(1)} {m.group(2)}" if m else code.strip()
+
+
+def flight_name(info: dict) -> str | None:
+    """The tile's name for an airline flight: the marketed form when a lookup
+    supplied one, else nothing (the caller falls back to the callsign)."""
+    return marketed(info.get("flight_iata")) if info.get("flight_iata") else None
 
 
 def _aeroapi_airport(ap: dict | None) -> dict | None:

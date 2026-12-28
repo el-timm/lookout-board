@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from board.enrich import flight_name, marketed
 from board.config import Config
 from board.geo import compass
 from board.i18n import t
@@ -88,7 +89,10 @@ def event_details(ev, cfg: Config, model: dict | None = None) -> Rows:
 
 def _aircraft(ev, cfg: Config, m: dict) -> Rows:
     a, i, rows = ev.data, ev.info, []
+    _add(rows, t("Flight"), flight_name(i))
     _add(rows, t("Callsign"), (i.get("callsign") or a.get("flight") or "").strip())
+    if i.get("codeshares"):
+        _add(rows, t("Also sold as"), ", ".join(marketed(c) for c in i["codeshares"]))
     _add(rows, t("Registration"), i.get("registration") or a.get("r"))
     t_name, t_code = i.get("type_name") or a.get("desc"), i.get("type") or a.get("t")
     _add(rows, t("Aircraft"), f"{t_name} ({t_code})" if t_name and t_code and t_code not in t_name else (t_name or t_code))
