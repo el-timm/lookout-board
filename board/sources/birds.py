@@ -28,6 +28,7 @@ from board.sun import local_tz
 log = logging.getLogger(__name__)
 
 EBIRD = "https://api.ebird.org/v2/data/obs/geo/recent"
+COORDINATE = re.compile(r"-?\d{1,3}\.\d{3,}")    # a decimal latitude or longitude inside a place name
 
 
 class BirdDetector:
@@ -89,22 +90,26 @@ class BirdDetector:
                 when_text = when
         name = o.get("comName") or o.get("speciesCode") or t("bird")
         # eBird place names often end in the state, country and coordinates:
-        # "123 Main Street, Springfield, Illinois, US (39.781, -89.650)".
+        # "123 Main Street, Springfield, Illinois, US (39.781, -89.650)", and a
+        # personal location is sometimes nothing but coordinates: "NC 35.766, -78.865".
         where = re.sub(r"\s*\([^)]*\)\s*$", "", o.get("locName") or "")
         parts = [x.strip() for x in where.split(",") if x.strip()]
         if len(parts) >= 3 and parts[-1] in ("US", "USA"):
             parts = parts[:-2]
+        parts = [p for p in parts if not COORDINATE.search(p)]    # never half a coordinate
         where = ", ".join(parts) or None
         # A hotspot name ("Lake Crabtree County Park", "Bond Park--Lake Trail")
         # is kept, trimmed to the place itself. Anything that is not a place
         # name (a private location, which is usually someone's home; a street
-        # address; a rare-bird "stakeout" hotspot) becomes the neighborhood
-        # it sits in, from OpenStreetMap: the right grain, and never an address.
-        not_a_place = bool(o.get("locationPrivate")) or re.match(r"^\d+\s", where or "") or \
-            re.search(r"\bstakeout\b", where or "", re.I) or (where or "").upper().startswith("HOME")
-        if where and not_a_place and o.get("lat") is not None:
+        # address; a rare-bird "stakeout" hotspot; coordinates) becomes the
+        # neighborhood it sits in, from OpenStreetMap: the right grain, and
+        # never an address. With no name at all the card says "seen nearby";
+        # the distance and bearing on it still say where.
+        not_a_place = bool(o.get("locationPrivate")) or not where or re.match(r"^\d+\s", where) or \
+            re.search(r"\bstakeout\b", where, re.I) or where.upper().startswith("HOME")
+        if not_a_place and o.get("lat") is not None:
             from board.locate import place_name
-            where = place_name(o["lat"], o["lng"]) or (parts[-1] if len(parts) > 1 else t("nearby"))
+            where = place_name(o["lat"], o["lng"]) or (parts[-1] if len(parts) > 1 else None)
         elif where:
             where = where.split("--")[0].split(",")[0].strip()      # "Bond Park--Lake Trail", "Hemlock Bluffs, Cary" -> the place
         d = {

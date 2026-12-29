@@ -142,17 +142,27 @@ def place_name(lat: float, lon: float) -> str:
             _PLACES.update(json.loads((CACHE / "places.json").read_text()))
         except (OSError, ValueError):
             pass
-    if key in _PLACES:
+    if _PLACES.get(key):                        # an empty answer is not remembered: it is asked again
         return _PLACES[key]
-    name = ""
-    try:
+
+    def ask(zoom: int, keys: tuple[str, ...]) -> str:
         r = requests.get(NOMINATIM.replace("/search", "/reverse"),
-                         params={"format": "json", "lat": round(lat, 3), "lon": round(lon, 3), "zoom": 16, "addressdetails": 1},
+                         params={"format": "json", "lat": round(lat, 3), "lon": round(lon, 3), "zoom": zoom, "addressdetails": 1},
                          headers={"User-Agent": UA}, timeout=20)
         r.raise_for_status()
         a = r.json().get("address") or {}
-        name = next((a[k] for k in ("neighbourhood", "suburb", "quarter", "hamlet", "village", "town", "city") if a.get(k)), "")
+        return next((a[k] for k in keys if a.get(k)), "")
+
+    try:
+        # Neighbourhood grain first. Outside town limits the close look names
+        # only a road and a county, so a wider look names the town the point
+        # belongs to ("Apex"); the county is the last resort.
+        name = ask(16, ("neighbourhood", "suburb", "quarter", "hamlet", "village", "town", "city", "municipality"))
+        if not name:
+            name = ask(14, ("town", "city", "village", "municipality", "county"))
     except (requests.RequestException, ValueError):
+        return ""
+    if not name:
         return ""
     _PLACES[key] = name
     try:

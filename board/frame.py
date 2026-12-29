@@ -144,8 +144,11 @@ def tile_model(ev: Event, cfg: Config, dim: bool = False) -> dict:
         })
     elif ev.kind == "bird":
         count = i.get("count")
-        where = i.get("where") or t("nearby")
-        detail = t("{count} seen at {where}", count=count, where=where) if isinstance(count, int) else t("seen at {where}", where=where)
+        where = i.get("where")
+        if where:
+            detail = t("{count} seen at {where}", count=count, where=where) if isinstance(count, int) else t("seen at {where}", where=where)
+        else:
+            detail = t("{count} seen nearby", count=count) if isinstance(count, int) else t("seen nearby")
         # When and where it was seen: the report is after the fact, so the
         # sighting time is the fact, not the time it reached the board. The
         # words for it ("today", "yesterday") are worked out now, not when
