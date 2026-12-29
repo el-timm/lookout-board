@@ -22,6 +22,7 @@ from datetime import time as dtime
 
 import requests
 
+from board.clock import when_label
 from board.config import Config
 from board.geo import bearing_deg, compass, haversine_nm
 from board.i18n import t
@@ -94,9 +95,20 @@ class INaturalistSource:
                 lookups += status == "looked_up"
                 if status != "deferred":        # a deferred lookup is tried again next poll
                     self._cards[oid] = card
-            cards.append(card)
+            self._refresh(card)                 # "today" becomes "yesterday" while a card is kept
+            cards.append({k: v for k, v in card.items() if not k.startswith("_")})
         self._cards = {k: v for k, v in self._cards.items() if k in {o.get("id") for o in results}}
         return {"nature": cards}
+
+    def _refresh(self, card: dict) -> None:
+        """The parts of a card that depend on what day it is now: the caption,
+        the phase line and the When row of the detail sheet."""
+        if card.get("obs_ts") is None:
+            return
+        when = when_label(card["obs_ts"], self.cfg, card.get("_clock", True))
+        card["when"] = when
+        card["phase"] = t("Seen {when}, {dist}", when=when, dist=card["_dist"]) if card.get("_dist") else t("Seen {when}", when=when)
+        card["details"] = [[k, v] for k, v in card["_head"] + [[t("When"), when]] + card["_tail"] if v]
 
     # One observation -> one card ------------------------------------------
 
@@ -110,7 +122,7 @@ class INaturalistSource:
         sci = taxon.get("name") or ""
         name = (taxon.get("preferred_common_name") or sci or t("Something")).strip()
         name = name[:1].upper() + name[1:]      # iNaturalist writes common names in lower case
-        obs_ts, when = self._when(o)
+        obs_ts, when, clock = self._when(o)
         dist = self._distance(lat, lon)
         where, where_status = self._where(o, lat, lon, allow_lookup)
         photo = (o.get("photos") or [{}])[0]
@@ -119,24 +131,27 @@ class INaturalistSource:
         lic = self._licence(photo.get("license_code"))
         link = o.get("uri") or f"https://www.inaturalist.org/observations/{o.get('id')}"
         grade = o.get("quality_grade") or ""
-        details = [[t("Species"), name]]
+        head = [[t("Species"), name]]
         if sci and sci != name:
-            details.append([t("Scientific name"), sci])
+            head.append([t("Scientific name"), sci])
         if taxon.get("rank") and taxon["rank"] != "species":
-            details.append([t("Identified to"), taxon["rank"]])
-        details += [[t("Observer"), login], [t("When"), when], [t("Where"), where], [t("From here"), dist],
-                    [t("Position"), f"{lat:.3f}, {lon:.3f}"],
-                    [t("Quality grade"), t(GRADES[grade]) if grade in GRADES else grade],
-                    [t("Photo license"), lic], [t("Reported on"), "iNaturalist"], [t("Observation"), link]]
-        return {
+            head.append([t("Identified to"), taxon["rank"]])
+        head.append([t("Observer"), login])
+        tail = [[t("Where"), where], [t("From here"), dist],
+                [t("Position"), f"{lat:.3f}, {lon:.3f}"],
+                [t("Quality grade"), t(GRADES[grade]) if grade in GRADES else grade],
+                [t("Photo license"), lic], [t("Reported on"), "iNaturalist"], [t("Observation"), link]]
+        card = {
             "kind": kind, "kind_label": t(label), "key": f"inat-{o.get('id')}",
             "title": name, "subtitle": sci if sci != name else "",
             "phase": t("Seen {when}, {dist}", when=when, dist=dist), "when": when, "where": where, "obs_ts": obs_ts,
             "lat": lat, "lon": lon,
             "photo": url or None, "photo_credit": t("iNaturalist, {observer} ({license})", observer=login, license=lic), "photo_link": link,
-            "details": [[k, v] for k, v in details if v],
-            "_where": where_status,
+            "details": [[k, v] for k, v in head + [[t("When"), when]] + tail if v],
+            # kept with the card, never sent: what _refresh needs to redo the day words later
+            "_where": where_status, "_dist": dist, "_clock": clock, "_head": head, "_tail": tail,
         }
+        return card
 
     def _tz(self):
         if self.cfg.location.timezone:
@@ -147,31 +162,24 @@ class INaturalistSource:
                 return None
         return None
 
-    def _when(self, o: dict) -> tuple[float | None, str]:
-        """(unix time, "today 10:40am"); a date-only observation is placed at noon."""
+    def _when(self, o: dict) -> tuple[float | None, str, bool]:
+        """(unix time, "today 10:40am", whether a clock time is known); a
+        date-only observation is placed at noon and captioned by day alone."""
         tz = self._tz()
         iso = o.get("time_observed_at")
         try:
             if iso:
                 dt = datetime.fromisoformat(iso.replace("Z", "+00:00"))
                 dt = dt.astimezone(tz) if tz else dt.astimezone()
-                clock = dt.strftime("%-I:%M%p").lower()
+                clock = True
             else:
                 d = date.fromisoformat(o.get("observed_on") or "")
                 dt = datetime.combine(d, dtime(12)).replace(tzinfo=tz) if tz else datetime.combine(d, dtime(12)).astimezone()
-                clock = ""
+                clock = False
         except ValueError:
-            return None, o.get("observed_on_string") or t("recently")
-        today = datetime.now(tz).date() if tz else datetime.now().date()
-        days = (today - dt.date()).days
-        if days == 0:
-            text = t("today {time}", time=clock) if clock else t("today")
-        elif days == 1:
-            text = t("yesterday {time}", time=clock) if clock else t("yesterday")
-        else:
-            weekday = dt.strftime("%A")
-            text = t("{day} {time}", day=weekday, time=clock) if clock else weekday
-        return dt.timestamp(), text
+            return None, o.get("observed_on_string") or t("recently"), True
+        ts = dt.timestamp()
+        return ts, when_label(ts, self.cfg, clock), clock
 
     def _distance(self, lat: float, lon: float) -> str:
         loc = self.cfg.location

@@ -1502,6 +1502,7 @@
     "{count} seen at {where}": "{count} seen at {where}",
     "{date} ({days} days ago), launch {id}": "{date} ({days} days ago), launch {id}",
     "{date} {start} to {end}": "{date} {start} to {end}",
+    "{date} {time}": "{date} {time}",
     "{days} days ago, launch {id}": "{days} days ago, launch {id}",
     "{day} {time}": "{day} {time}",
     "{db} dB over the noise floor": "{db} dB over the noise floor",

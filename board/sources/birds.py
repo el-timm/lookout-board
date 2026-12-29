@@ -20,8 +20,10 @@ from datetime import datetime
 import requests
 
 from board import wiki
+from board.clock import when_label
 from board.config import Config
 from board.i18n import t
+from board.sun import local_tz
 
 log = logging.getLogger(__name__)
 
@@ -67,21 +69,24 @@ class BirdDetector:
         return out
 
     def _detection(self, o: dict) -> dict:
+        # eBird stamps observations in the local time of the place, which is the
+        # board's location. The caption is recomputed whenever the card is drawn
+        # (board/clock.py); the text here is only the fallback for a stamp that
+        # did not parse, and the first value the board shows.
         when = o.get("obsDt", "")
         obs_ts = None
+        tz = local_tz(self.cfg)
         try:
-            dt = datetime.strptime(when, "%Y-%m-%d %H:%M")
+            dt = datetime.strptime(when, "%Y-%m-%d %H:%M").replace(tzinfo=tz)
             obs_ts = dt.timestamp()
-            days = (datetime.now().date() - dt.date()).days
-            clock = dt.strftime("%-I:%M%p").lower()
-            if days == 0:
-                when_text = t("today {time}", time=clock)
-            elif days == 1:
-                when_text = t("yesterday {time}", time=clock)
-            else:
-                when_text = t("{day} {time}", day=dt.strftime("%A"), time=clock)
+            when_text = when_label(obs_ts, self.cfg)
         except ValueError:
-            when_text = when
+            try:                                # a checklist without a time: the date only, placed at noon
+                dt = datetime.strptime(when, "%Y-%m-%d").replace(hour=12, tzinfo=tz)
+                obs_ts = dt.timestamp()
+                when_text = when_label(obs_ts, self.cfg, with_clock=False)
+            except ValueError:
+                when_text = when
         name = o.get("comName") or o.get("speciesCode") or t("bird")
         # eBird place names often end in the state, country and coordinates:
         # "123 Main Street, Springfield, Illinois, US (39.781, -89.650)".

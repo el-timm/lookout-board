@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from board.clock import when_label
 from board.enrich import flight_name, marketed
 from board.config import Config
 from board.geo import compass
@@ -215,7 +216,7 @@ def _bird(ev, cfg: Config) -> Rows:
     _add(rows, t("Scientific name"), i.get("sci_name"))
     _add(rows, t("How many"), i.get("count"))
     _add(rows, t("Where"), i.get("where"))
-    _add(rows, t("When"), i.get("when"))
+    _add(rows, t("When"), when_label(d.get("obs_ts"), cfg) or i.get("when"))
     _add(rows, t("From here"), i.get("distance"))
     if d.get("lat") is not None:
         _add(rows, t("Position"), f"{d['lat']:.3f}, {d['lon']:.3f}")

@@ -14,6 +14,7 @@ from pathlib import Path
 
 from PIL import BdfFontFile, Image, ImageDraw, ImageFont
 
+from board.clock import when_label
 from board.enrich import flight_name
 from board.config import Config
 from board.geo import compass
@@ -146,13 +147,16 @@ def tile_model(ev: Event, cfg: Config, dim: bool = False) -> dict:
         where = i.get("where") or t("nearby")
         detail = t("{count} seen at {where}", count=count, where=where) if isinstance(count, int) else t("seen at {where}", where=where)
         # When and where it was seen: the report is after the fact, so the
-        # sighting time is the fact, not the time it reached the board.
-        if not i.get("when"):
+        # sighting time is the fact, not the time it reached the board. The
+        # words for it ("today", "yesterday") are worked out now, not when
+        # the report arrived: a card can outlive the day it was first shown.
+        when = when_label(ev.data.get("obs_ts"), cfg) or i.get("when")
+        if not when:
             phase = t("Seen nearby")
         elif i.get("distance"):
-            phase = t("Seen {when}, {distance}", when=i['when'], distance=i['distance'])
+            phase = t("Seen {when}, {distance}", when=when, distance=i['distance'])
         else:
-            phase = t("Seen {when}", when=i['when'])
+            phase = t("Seen {when}", when=when)
         m.update({
             "title": i.get("name") or t("Bird"),
             "subtitle": i.get("sci_name") or "",
@@ -221,7 +225,7 @@ def tile_model(ev: Event, cfg: Config, dim: bool = False) -> dict:
     m["details"] = ev.data.get("details") if ev.kind not in ("aircraft", "train", "bird") else event_details(ev, cfg, m)
     if ev.kind == "bird":
         m["obs_ts"] = ev.data.get("obs_ts")
-        m["when"] = ev.info.get("when")          # the card caption ("today 7:00am"), apart from the phase sentence
+        m["when"] = when_label(ev.data.get("obs_ts"), cfg) or ev.info.get("when")   # the card caption ("today 7:00am"), apart from the phase sentence
     return m
 
 
