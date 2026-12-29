@@ -165,8 +165,34 @@ a 220 x 220 mm bed (Creality Ender-3 V3 SE and similar):
 | `lookout-tray-preview.stl`, `lookout-tray-preview.3mf` | | the one-piece tray with stand-ins for the Pi case, hub, dongles and whips | Not for printing. Open either in your slicer (Creality Print, Cura, PrusaSlicer, Bambu Studio all open STL and 3MF) to turn the design round and look at it. |
 | `lookout-tray-plate-template.dxf` | three parts | the plate outline with every hole | For cutting the plate from plywood or acrylic. |
 
-PETG, 4 perimeters, 30 % infill. If you change a value in the `.scad`,
-re-export (below); the STL files do not update themselves.
+If you change a value in the `.scad`, re-export (below); the STL files do
+not update themselves.
+
+### Slicer settings
+
+PLA is the right material: nothing on the tray gets warm, and PLA holds the
+lettering better than PETG. For an Ender-3 V3 SE (PEI bed, Sprite direct
+drive) in Creality Print or Cura:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Nozzle | 205 C, first layer 210 C | Creality Hyper PLA likes 215 to 220 C. |
+| Bed | 60 C | PLA holds on the PEI sheet at 60 C with no glue; wipe it with isopropyl first. |
+| Layer height | 0.2 mm, first layer too | The engravings are 0.8 mm and the relief 1.0 mm, sized as whole layers. |
+| Top and bottom solid layers | 5 or more each | The rings and text are cut 0.8 mm into both faces; fewer layers and their floors land on infill. |
+| Walls | 4 | A stiff plate, solid cradle walls and cleat posts. |
+| Infill | 25 to 30 %, gyroid or grid | |
+| Speed | 120 mm/s outer walls, 60 mm/s first layer | Slower than the printer can go; the lettering comes out cleaner. |
+| Cooling | 100 % from layer 3 | Helps the post lips and the countersink cones. |
+| Retraction | 0.8 mm at 40 mm/s | Direct drive; stops strings between the raised letters. |
+| Elephant's foot compensation | 0.15 mm | Keeps the underside text and the countersinks sharp. |
+| Supports | none | Nothing overhangs past 45 degrees. |
+| Adhesion | skirt | |
+| Z seam | rear | Off the front border where the mark and wordmark are. |
+
+Ironing on the top surface is optional and worth the twenty minutes: the
+plate between the engravings comes out smooth and the raised letters stand
+out more.
 
 ## Render and export
 
