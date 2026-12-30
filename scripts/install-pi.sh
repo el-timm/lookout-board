@@ -2,8 +2,11 @@
 # Install the Lookout board on a Raspberry Pi (Raspberry Pi OS 64-bit,
 # Bookworm or Trixie), from a checkout of this repository.
 #
-#   scripts/install-pi.sh             the board: packages, venv, config, systemd service
-#   scripts/install-pi.sh --radios    also the radio tools: librtlsdr, readsb, traintap, AIS-catcher
+#   scripts/install-pi.sh                         the board: packages, venv, config, systemd service
+#   scripts/install-pi.sh --radios                also the radio tools: librtlsdr, readsb, traintap, AIS-catcher
+#   scripts/install-pi.sh --wifi SSID PASSWORD    also remember a Wi-Fi network the board will meet later (a lake house)
+#   scripts/install-pi.sh --hotspot NAME PASSWORD also the fallback hotspot: with no known Wi-Fi, the board raises
+#                                                 its own network NAME and lives at http://10.42.0.1/ (docs/PI-SETUP.md 5)
 #
 # Safe to run again: every step checks what is already there. The service
 # runs as the user who ran this script (root is only needed for LED panels;
@@ -12,8 +15,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 RUN_AS="${SUDO_USER:-$USER}"
-RADIOS=0
-for a in "$@"; do [ "$a" = "--radios" ] && RADIOS=1; done
+RADIOS=0; WIFI_SSID=""; WIFI_PSK=""; HOTSPOT_SSID=""; HOTSPOT_PSK=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --radios) RADIOS=1; shift ;;
+    --wifi) WIFI_SSID="${2:?--wifi needs SSID PASSWORD}"; WIFI_PSK="${3:?--wifi needs SSID PASSWORD}"; shift 3 ;;
+    --hotspot) HOTSPOT_SSID="${2:?--hotspot needs NAME PASSWORD}"; HOTSPOT_PSK="${3:?--hotspot needs NAME PASSWORD}"; shift 3 ;;
+    *) echo "unknown option $1" >&2; exit 2 ;;
+  esac
+done
 say() { printf '\n== %s\n' "$*"; }
 
 if [ "$(uname -s)" != Linux ]; then
@@ -56,6 +66,44 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now lookout-board
 sleep 3
 systemctl --no-pager --lines=0 status lookout-board | sed -n '1,4p' || true
+
+if [ -n "$WIFI_SSID" ]; then
+  say "Wi-Fi network \"$WIFI_SSID\", for when the board is there"
+  # A profile can be stored for a network that is not in range now. Autoconnect
+  # on, so the board joins it by itself when it meets it.
+  if nmcli -t -f NAME con show | grep -qx "wifi-$WIFI_SSID"; then
+    sudo nmcli con modify "wifi-$WIFI_SSID" wifi-sec.psk "$WIFI_PSK"
+  else
+    sudo nmcli con add type wifi con-name "wifi-$WIFI_SSID" ifname wlan0 ssid "$WIFI_SSID" \
+      wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$WIFI_PSK" connection.autoconnect yes >/dev/null
+  fi
+  nmcli -t -f NAME,TYPE,AUTOCONNECT con show | grep ":802-11-wireless:" | sed 's/^/  known: /'
+fi
+
+if [ -n "$HOTSPOT_SSID" ]; then
+  say "Fallback hotspot \"$HOTSPOT_SSID\""
+  sudo apt-get install -y -qq dnsmasq-base iw
+  # WPA2 only (iOS refuses a WPA1 or TKIP network), 2.4 GHz channel 6, and
+  # NetworkManager's shared mode: the board is 10.42.0.1 and hands out leases.
+  # Never autoconnect: deploy/lookout-hotspot.sh raises it only when no known
+  # network can be joined, and drops it again when one can.
+  if nmcli -t -f NAME con show | grep -qx lookout-hotspot; then
+    sudo nmcli con modify lookout-hotspot 802-11-wireless.ssid "$HOTSPOT_SSID" wifi-sec.psk "$HOTSPOT_PSK"
+  else
+    sudo nmcli con add type wifi con-name lookout-hotspot ifname wlan0 ssid "$HOTSPOT_SSID" \
+      802-11-wireless.mode ap 802-11-wireless.band bg 802-11-wireless.channel 6 \
+      ipv4.method shared ipv6.method disabled \
+      wifi-sec.key-mgmt wpa-psk wifi-sec.proto rsn wifi-sec.pairwise ccmp wifi-sec.group ccmp wifi-sec.psk "$HOTSPOT_PSK" \
+      connection.autoconnect no >/dev/null
+  fi
+  chmod +x deploy/lookout-hotspot.sh
+  sed -e "s|@ROOT@|$ROOT|g" deploy/lookout-hotspot.service.in | sudo tee /etc/systemd/system/lookout-hotspot.service >/dev/null
+  sudo cp deploy/lookout-hotspot.timer /etc/systemd/system/lookout-hotspot.timer
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now lookout-hotspot.timer
+  echo "  With no known Wi-Fi the board will appear as \"$HOTSPOT_SSID\" about 90 seconds after boot; join it and open http://10.42.0.1/"
+  echo "  Now: $(deploy/lookout-hotspot.sh status)"
+fi
 
 if [ "$RADIOS" = 1 ]; then
   say "Radios: the dongle library"

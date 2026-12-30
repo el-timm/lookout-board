@@ -1,0 +1,12 @@
+# Runs the fallback hotspot check 90 seconds after boot, which is long enough
+# for a known network to have connected, and every two minutes after that.
+[Unit]
+Description=Lookout board fallback hotspot timer
+
+[Timer]
+OnBootSec=90
+OnUnitActiveSec=120
+AccuracySec=10
+
+[Install]
+WantedBy=timers.target

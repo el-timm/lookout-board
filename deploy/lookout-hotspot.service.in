@@ -1,0 +1,11 @@
+# One check of the fallback hotspot (deploy/lookout-hotspot.sh), run by
+# lookout-hotspot.timer. scripts/install-pi.sh --hotspot fills in @ROOT@ and
+# installs this as /etc/systemd/system/lookout-hotspot.service.
+[Unit]
+Description=Lookout board fallback hotspot check
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=@ROOT@/deploy/lookout-hotspot.sh check

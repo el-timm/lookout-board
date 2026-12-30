@@ -168,7 +168,54 @@ display:
 and restart the service. `brightness` can be tuned later from the settings
 page.
 
-## 5. Tablet
+## 5. Taking the board somewhere
+
+The board is built to travel: "Move the board" on the Location settings page
+takes an address, or the tablet's own location, and finds the airports, rail
+lines and time zone for the new spot. The part that needs preparing is the
+network, because a Pi with no screen that cannot find a Wi-Fi it knows is
+unreachable.
+
+**Before you go, teach it the Wi-Fi it will meet.** NetworkManager can store
+a network that is not in range yet:
+
+```bash
+scripts/install-pi.sh --wifi "Lake House" "the-password"
+```
+
+**Install the fallback hotspot, once.** With no known network to join, the
+board raises its own:
+
+```bash
+scripts/install-pi.sh --hotspot lookout "a-password-you-choose"
+```
+
+From then on, when the board boots somewhere with no Wi-Fi it knows, about
+90 seconds later a network called `lookout` appears. Join it from the tablet
+and the board is at `http://10.42.0.1/` (`http://board.local/` works there
+too). There is no internet through it, so the board runs on its radios and
+what it has cached; the settings pages work. While anyone is on the hotspot
+it stays up. Once it has been empty for ten minutes the board tries its known
+networks again for 45 seconds, so a house whose Wi-Fi came up late is still
+joined, and a board brought home is back on the home network at the next
+boot with nothing to do. `deploy/lookout-hotspot.sh status` says what the
+radio is doing; `up` and `down` force it either way.
+
+**On arrival:**
+
+1. Power the Pi. After a minute, open `http://board.local/` on the tablet,
+   or join the `lookout` network and open `http://10.42.0.1/`.
+2. For the location button, open `https://board.local:8443/admin/location`
+   (or `https://10.42.0.1:8443/admin/location`) and accept the board's own
+   certificate once. Browsers share a location only with a secure page.
+3. With the address field empty, tap "Move the board here". The board reports
+   how many airports and rail lines it found. Typing the address does the
+   same without the location prompt.
+4. Put the ADS-B antenna near a window.
+
+Coming home, the same button or the home address moves it back.
+
+## 6. Tablet
 
 Point it at `http://board.local/kiosk`. iPad: add to home screen from
 Safari's share menu, then Settings, Accessibility, Guided Access to pin it,
