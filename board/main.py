@@ -275,7 +275,15 @@ def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, trac
     slow_others_next = 0.0          # birds, the extra sources, the weather
     w = None
     state.always_watched = "matrix" in (cfg.display.renderers or [cfg.display.renderer])
+    # Wall clock against the monotonic clock: a jump means the system clock was
+    # stepped, which a Pi with no battery clock does once NTP reaches it after a
+    # boot. Logged so a run of odd timestamps has its explanation in the log.
+    drift = time.time() - time.monotonic()
     while True:
+        step = (time.time() - time.monotonic()) - drift
+        if abs(step) > 5:
+            log.warning("the system clock stepped %+.0f s (NTP catching up after a boot?); screens re-anchor on the next push", step)
+            drift += step
         if cfgmod.reload_if_changed(cfg):
             i18n.activate(cfg.display.language)
             log.info("config reloaded: radius %.1f nm, ceiling %s ft, idle %s, receivers %s",

@@ -514,8 +514,13 @@ def _handler(cfg: Config, state: BoardState):
                             emit(key, s)
                     elif time.time() - last_write < SSE_PING_S:
                         continue
-                    else:
-                        out.write(b": ping\n\n")          # nothing to say: prove the socket is alive
+                    # The server's clock rides along with every write (and stands in
+                    # for the keepalive when there is nothing else to say), so a screen
+                    # that took its offset from hello while the clock was wrong (a Pi
+                    # has no battery clock: it boots on its last saved time and NTP
+                    # steps it minutes later) re-anchors within one push, not on the
+                    # next reconnect.
+                    emit("now", json.dumps({"now": time.time()}))
                     out.flush()
                     last_write = time.time()
             except (BrokenPipeError, ConnectionResetError, OSError):

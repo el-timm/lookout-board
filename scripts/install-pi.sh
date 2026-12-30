@@ -55,8 +55,12 @@ mkdir -p .cache
 say "A journal that survives a reboot"
 # Raspberry Pi OS keeps the system journal in memory, so a crash or a power cut
 # leaves no record; a directory under /var/log makes journald keep it on the card.
-if [ ! -d /var/log/journal ]; then
-  sudo mkdir -p /var/log/journal && sudo systemctl restart systemd-journald
+if [ ! -f /etc/systemd/journald.conf.d/lookout.conf ]; then
+  # The directory alone (Storage=auto) did not make Trixie's journald keep the
+  # log across reboots on our Pi; say persistent outright, then flush /run into it.
+  sudo mkdir -p /var/log/journal /etc/systemd/journald.conf.d
+  printf '[Journal]\nStorage=persistent\nSystemMaxUse=200M\n' | sudo tee /etc/systemd/journald.conf.d/lookout.conf >/dev/null
+  sudo systemctl restart systemd-journald && sudo journalctl --flush
   echo "journal is now kept on disk (journalctl -b -1 shows the previous boot)."
 fi
 

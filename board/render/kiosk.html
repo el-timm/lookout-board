@@ -1544,6 +1544,16 @@ function openStream() {
     if (typeof h.now === 'number') clockOffset = h.now * 1000 - Date.now();
     onMessage(); latestStarted = h.server_started; checkRestart(h.server_started);
   });
+  // The server's clock, with every push: if it has stepped since hello (NTP
+  // correcting a Pi that booted on its last saved time), the offset follows
+  // and every countdown is right again on the next tick.
+  src.addEventListener('now', ev => {
+    onMessage();
+    const n = JSON.parse(ev.data);
+    if (typeof n.now !== 'number') return;
+    const offset = n.now * 1000 - Date.now();
+    if (Math.abs(offset - clockOffset) > 2000) { clockOffset = offset; tickTimers(); }
+  });
   src.addEventListener('waiting', ev => { onMessage(); loading(true, t('The board is starting up')); });
   src.addEventListener('state', ev => { onMessage(); takeState(JSON.parse(ev.data)); });
   // Sections: top-level keys, and the env section one key at a time ("env.sun"

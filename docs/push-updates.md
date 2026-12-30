@@ -23,6 +23,12 @@ Response headers: `Content-Type: text/event-stream`, `Cache-Control: no-store`,
 Stream, in order:
 
 1. `retry: 2000`
+1b. `event: now` with `{"now": <epoch float>}` after every write, and in place
+   of the keepalive comment when nothing changed. The client re-anchors its
+   clock offset when this differs from what it holds by more than two
+   seconds: a Pi without a battery clock boots on its last saved time and NTP
+   steps the clock minutes later, which would otherwise leave every countdown
+   wrong until the next reconnect.
 2. `event: hello` with `{"server_started": <epoch>, "now": <epoch float>, "version": <int>}`.
    `now` lets the client compute its clock offset; `version` is the server's
    state counter.
