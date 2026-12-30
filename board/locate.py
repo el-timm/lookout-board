@@ -260,28 +260,48 @@ def discover(address: str, airport_nm: float = 15, heliport_nm: float = 6, rail_
             "timezone": tz, "airports": airport_cfg, "rail_lines": rail_cfg, "notes": notes}
 
 
-def apply(cfg_path: Path, found: dict) -> None:
-    """Write a discovery result into config.yaml, keeping comments and everything else."""
+def apply(cfg_path: Path, found: dict, remember: bool = True, source: str = "typed", name: str = "") -> dict:
+    """Write a discovery result into config.yaml, keeping comments and everything
+    else, in one atomic rewrite: the place being left is saved, the destination
+    is matched against the saved places (board/places.py) and its settings,
+    runway choices and rail lines come back. `remember` is off for a first
+    setup, whose example values are nobody's place. Returns what happened, for
+    the banner: {"known", "kind", "name", "restored", "reset", "left"}."""
     from ruamel.yaml import YAML
+    from board import places
     yaml_rt = YAML(); yaml_rt.preserve_quotes = True; yaml_rt.indent(mapping=2, sequence=4, offset=2); yaml_rt.width = 200
     doc = yaml_rt.load(cfg_path.read_text())
-    doc["location"]["label"] = found["label"]
+    left = places.remember(doc)["name"] if remember else ""
+    found = dict(found, place=place_label(found["lat"], found["lon"]) or "")
+    arrival = places.arrive(doc, found, source=source, name=name)
+    entry = arrival["entry"]
+    # The label is the saved place's name ("Home"); roaming shows the town the geocoder gave.
+    doc["location"]["label"] = entry["name"] if entry.get("kind") == places.SAVED else found["label"]
     doc["location"]["lat"], doc["location"]["lon"] = found["lat"], found["lon"]
-    doc["location"]["place"] = place_label(found["lat"], found["lon"]) or ""
+    doc["location"]["place"] = found["place"]
     if found.get("timezone"):
         doc["location"]["timezone"] = found["timezone"]
-    keep = {a.get("icao"): a for a in (doc.get("airports") or [])}
+    # Runway choices, labels and the main flag: from the place's saved airports
+    # when we have been here, else from whatever the file holds now.
+    remembered = entry.get("airports") if arrival["known"] else None
+    keep = {a.get("icao"): a for a in (remembered if remembered is not None else (doc.get("airports") or []))}
     merged = []
     for a in found["airports"]:
         old = keep.get(a["icao"]) or {}
-        for k in ("arrival_runways", "departure_runways", "label"):
+        for k in ("arrival_runways", "departure_runways", "label", "main"):
             if old.get(k):
                 a[k] = old[k]
         merged.append(a)
     doc["airports"] = merged
     if found.get("rail_lines") is not None:
         doc.setdefault("rail", {})["lines"] = found["rail_lines"]
+    elif arrival["known"] and entry.get("rail_lines"):
+        doc.setdefault("rail", {})["lines"] = entry["rail_lines"]   # the lookup failed; what we had here last time
+    # The entry keeps what is live here now (a roaming place that just moved needs this).
+    entry["airports"], entry["rail_lines"] = places.plain(merged), places.plain(doc.get("rail", {}).get("lines") or [])
     tmp = cfg_path.with_suffix(".yaml.tmp")
     with open(tmp, "w") as fp:
         yaml_rt.dump(doc, fp)
     tmp.replace(cfg_path)
+    return {"known": arrival["known"], "kind": entry.get("kind"), "name": entry["name"],
+            "restored": arrival["restored"], "reset": arrival["reset"], "left": left}

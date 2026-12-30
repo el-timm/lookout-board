@@ -525,6 +525,36 @@ SOURCE_TUNABLES: list[tuple] = [
 ]
 
 
+# The settings that belong to a place rather than to the board (board/places.py):
+# distances from the location, the station and trains of the line that runs past
+# it, the nature radii and the favourite kind, the traffic feed that covers it.
+# A move away saves these with the place and a move back restores them; every
+# other key stays as it is. Runway choices and the main airport ride inside the
+# place's saved airports list. Sections are named as in TUNABLES ("sources.x").
+PLACE_KEYS: tuple[tuple[str, str], ...] = (
+    ("aircraft", "radius_nm"), ("aircraft", "max_alt_ft"), ("aircraft", "heads_up_min"),
+    ("aircraft", "high_radius_nm"), ("aircraft", "military_radius_nm"), ("aircraft", "arrivals_watch_nm"),
+    ("rail", "amtrak_station"), ("rail", "amtrak_radius_nm"), ("rail", "amtrak_heads_up_nm"),
+    ("rail", "eot_near_db"), ("rail", "known_trains"),
+    ("birds", "radius_km"),
+    ("display", "nature_favorite"), ("display", "nature_others_max"),
+    ("sources.inaturalist", "radius_km"),
+    ("sources.quakes", "radius_km"), ("sources.quakes", "min_mag"),
+    ("sources.launches", "max_km"),
+    ("sources.sondes", "radius_km"), ("sources.sondes", "near_km"),
+    ("sources.ships", "radius_nm"),
+    ("sources.traffic", "provider"), ("sources.traffic", "api_key"), ("sources.traffic", "radius_mi"),
+)
+# Values that are wrong anywhere but where they were set: blanked on arrival at a new place.
+MOVE_RESET: tuple[tuple[str, str, object], ...] = (("rail", "amtrak_station", ""), ("rail", "known_trains", []))
+
+
+def places(cfg: "Config") -> list[dict]:
+    """The saved places from the file (board/places.py), usable entries only."""
+    from board import places as _places
+    return _places.entries(cfg.raw or {})
+
+
 # How a row is presented, keyed like SELECT_LABELS. A row with min and max
 # gets a slider beside its number box (control "stepper" asks for minus and
 # plus buttons instead); "unit" is the suffix on the box; "preview" names the

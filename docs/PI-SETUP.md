@@ -213,7 +213,13 @@ radio is doing; `up` and `down` force it either way.
    same without the location prompt.
 4. Put the ADS-B antenna near a window.
 
-Coming home, the same button or the home address moves it back.
+Coming home, the same button or the home address moves it back, and the
+settings you had at home come back with it. Each place the board has been
+keeps its own distances, Amtrak station, nature and traffic choices and
+runway crossings (the Saved places card on the Location page); the device's
+location, when it lands nowhere known, is the roaming place, whose settings
+follow it from stop to stop. Give a destination a name in the move form to
+save it as a place to come back to.
 
 ## 6. Tablet
 

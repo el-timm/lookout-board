@@ -38,7 +38,7 @@ def main() -> None:
         p = Path(args.write)
         if not p.exists():
             p.write_text(Path("config.example.yaml").read_text())
-        locate.apply(p, found)
+        locate.apply(p, found, remember=False)      # a first setup: the example's place is nobody's
         print(f"wrote {p}")
 
 

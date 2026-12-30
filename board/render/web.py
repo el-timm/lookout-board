@@ -215,6 +215,40 @@ def _handler(cfg: Config, state: BoardState):
             self.send_header("Content-Length", "0")
             self.end_headers()
 
+        def _move(self, address: str, source: str = "typed", name: str = "") -> str:
+            """Move the board to an address (or "lat, lon") and say what happened:
+            the banner for the Location page. The place being left is saved and
+            the destination's settings come back (board/places.py)."""
+            try:
+                from board import locate
+                found = locate.discover(address)
+                done = locate.apply(cfg.path, found, source=source, name=name)
+                cfgmod.reload_if_changed(cfg)
+                log.info("board moved to %s (%s, %s): %d airports, %s rail lines %s; place %s %s, %d settings restored",
+                         found["display_name"], found["lat"], found["lon"], len(found["airports"]), len(found["rail_lines"] or []),
+                         found["notes"], done["name"], "known" if done["known"] else "new", done["restored"])
+                place, airports = found["display_name"], len(found["airports"])
+                if found["rail_lines"] is not None:
+                    note = t("Moved to {place}. Found {airports} airports and {lines} rail lines.",
+                             place=place, airports=airports, lines=len(found["rail_lines"]))
+                else:
+                    note = t("Moved to {place}. Found {airports} airports; rail lookup failed, kept the old lines.",
+                             place=place, airports=airports)
+                if found["notes"]:
+                    note += " " + " ".join(found["notes"])
+                if done["kind"] == "roaming":
+                    note += " " + t("Roaming: settings tuned here stay with the roaming place, never with {left}.", left=done["left"] or t("the saved places"))
+                elif done["known"]:
+                    note += " " + t("Back at {name}: its settings and runway choices are restored.", name=done["name"])
+                else:
+                    note += " " + t("Saved as {name}; what you tune here is kept with it.", name=done["name"])
+                if done["reset"]:
+                    note += " " + t("The Amtrak station and known trains were cleared for the new place.")
+            except Exception as e:
+                note = t("Move failed: {error}", error=e)
+                log.warning("move failed: %s", e)
+            return note
+
         def do_GET(self):
             path = self.path.split("?")[0]
             if path == "/":
@@ -518,28 +552,33 @@ def _handler(cfg: Config, state: BoardState):
                 address = (form.get("address") or [""])[0].strip()
                 if not address:
                     self._send(400, b"address needed", "text/plain"); return
-                try:
-                    from board import locate
-                    found = locate.discover(address)
-                    locate.apply(cfg.path, found)
-                    cfgmod.reload_if_changed(cfg)
-                    log.info("board moved to %s (%s, %s): %d airports, %s rail lines %s", found["display_name"], found["lat"], found["lon"],
-                             len(found["airports"]), len(found["rail_lines"] or []), found["notes"])
-                    place, airports = found["display_name"], len(found["airports"])
-                    if found["rail_lines"] is not None:
-                        note = t("Moved to {place}. Found {airports} airports and {lines} rail lines.",
-                                 place=place, airports=airports, lines=len(found["rail_lines"]))
+                self._redirect("/admin/location?moved=" + quote(self._move(address, source=(form.get("source") or ["typed"])[0],
+                                                                            name=(form.get("name") or [""])[0])))
+                return
+            if self.path.startswith("/admin/places/"):
+                # The saved places card: go to one, save the current spot under a name, rename, forget.
+                from board import places as placesmod
+                length = int(self.headers.get("Content-Length") or 0)
+                form = parse_qs(self.rfile.read(length).decode(), keep_blank_values=True)
+                name = (form.get("name") or [""])[0].strip()
+                action = self.path[len("/admin/places/"):]
+                if action == "go":
+                    p = placesmod.by_name(cfgmod.places(cfg), name)
+                    note = self._move(f"{p['lat']}, {p['lon']}", name=p["name"]) if p else t("Move failed: no saved place called {name}.", name=name)
+                elif action == "save":
+                    # The place the board is at now becomes a saved place under this name.
+                    note = self._move(f"{cfg.location.lat}, {cfg.location.lon}", name=name) if name else t("Move failed: a name is needed.")
+                elif action in ("rename", "forget"):
+                    new = (form.get("new_name") or [""])[0].strip()
+                    ok = admin.edit_places(cfg, action, name, new)
+                    if ok:
+                        cfgmod.reload_if_changed(cfg)
+                        note = t("{old} is now called {new}.", old=name, new=new) if action == "rename" else t("Forgot {name}.", name=name)
                     else:
-                        note = t("Moved to {place}. Found {airports} airports; rail lookup failed, kept the old lines.",
-                                 place=place, airports=airports)
-                    if found["notes"]:
-                        note += " " + " ".join(found["notes"])
-                except Exception as e:
-                    note = t("Move failed: {error}", error=e)
-                    log.warning("move failed: %s", e)
-                self.send_response(303)
-                self.send_header("Location", "/admin/location?moved=" + quote(note))
-                self.end_headers()
+                        note = t("Move failed: no saved place called {name}.", name=name) if action == "forget" else t("Move failed: that name is taken or blank.")
+                else:
+                    self._send(404, b"no such action", "text/plain"); return
+                self._redirect("/admin/location?moved=" + quote(note))
                 return
             if self.path.startswith("/admin/receivers/") and self.path.endswith(("/gain", "/sweep")) and state.receivers:
                 device, action = unquote(self.path[len("/admin/receivers/"):]).rsplit("/", 1)

@@ -20,6 +20,26 @@ location:
   # setup_location.py fills this in. Blank: each screen uses its own.
   timezone: America/New_York
 
+# Places the board has been, written by "Move the board" on the settings page
+# (board/places.py). Each keeps the settings that belong to a place: the
+# distances to watch, the Amtrak station and known trains, the nature radii and
+# favorite, the traffic feed and its key, the airports with their runway
+# crossings and the rail lines. Leaving a place saves them; coming back within
+# a kilometer restores them. One entry may be the roaming place, where the
+# device's location put the board last. Nothing to write by hand; the first
+# move creates the list.
+# places:
+#   - name: Home
+#     kind: saved
+#     lat: 35.79
+#     lon: -78.78
+#     place: Cary, North Carolina
+#     timezone: America/New_York
+#     saved: 2026-12-30
+#     settings: {aircraft: {radius_nm: 3}, rail: {amtrak_station: CYN}}
+#     airports: []
+#     rail_lines: []
+
 # Airports and heliports near the location, nearest first. Detection does not
 # use these; the tile wording does ("Arriving RDU", "Departing Cox Airport").
 # The optional runway strings are the runways whose paths cross the location.

@@ -104,7 +104,11 @@ config file keeps its comments, and editing it by hand works the same way.
 **The board travels.** Type an address, or tap "Use this device's location"
 on a phone, and the board moves: it geocodes the spot, finds the airports and
 rail lines around it from OpenStreetMap, names the place, and starts watching
-there.
+there. Each place keeps its own settings, the distances to watch, the Amtrak
+station, the nature and traffic choices, the runway crossings, so a week of
+tuning at a lake house never touches home, and coming home brings home's
+settings back. Name a destination to save it; the device's location, when it
+lands somewhere new, is the roaming place.
 
 ## Radios
 

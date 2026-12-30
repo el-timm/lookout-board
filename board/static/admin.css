@@ -302,3 +302,7 @@ input[type=number]:disabled { opacity: 0.5; }
 @media (min-width: 960px) {
   .test { grid-template-columns: 240px 1fr; }
 }
+
+/* The Saved places card: a place's buttons in one row, right-aligned. */
+.placeacts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.placeacts form.inline { display: inline-flex; gap: 6px; align-items: center; margin: 0; }

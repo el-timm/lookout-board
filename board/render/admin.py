@@ -646,6 +646,7 @@ MOVE_FORM = """<section class="card" id="move-card"><h2>{{H_MOVE}}</h2>
 {{MOVED}}
 <form method="post" action="/admin/move" id="move" data-tls-port="{{TLS_PORT}}">
   <div class="control"><input type="text" name="address" id="address" placeholder="{{PLACEHOLDER}}" aria-label="{{ADDRESS}}"></div>
+  <div class="control"><input type="text" name="name" id="place-name" placeholder="{{SAVE_AS}}" aria-label="{{SAVE_AS}}"><input type="hidden" name="source" id="move-source" value="typed"></div>
   <div class="actions"><button type="submit" class="primary" id="move-go">{{GO}}</button><button type="button" id="here">{{HERE}}</button></div>
 </form>
 <p class="note" id="here-note" role="status"></p>
@@ -658,15 +659,70 @@ def _move_form(cfg: Config, moved_html: str) -> str:
     e = html.escape
     help_ = "\n".join([
         e(t("Geocodes the address, then finds the airports and runways, rail lines and time zone around it and applies them live.")),
-        e(t("Runway crossings you set by hand are kept for airports that remain.")),
-        e(t("Set the Amtrak station under Trains if there is one.")),
+        e(t("The place you leave keeps its settings (distances, the Amtrak station, the nature and traffic choices, runway crossings), and a place you come back to gets them again; see Saved places below.")),
+        e(t("A name saves the destination as a place to come back to. Without one, a typed address is saved under the town's name and the device's location is the roaming place, which carries its settings from stop to stop.")),
         e(t("\"Use this device's location\" asks the phone or computer you are holding for its position, unless an address is typed above, which always wins.")),
         e(t("Coordinates are kept exactly on the board; only a point rounded to about 100 m is sent out, for the place name.")),
     ])
     return (MOVE_FORM.replace("{{MOVED}}", moved_html).replace("{{TLS_PORT}}", str(cfg.display.web_tls_port or 0))
             .replace("{{H_MOVE}}", e(t("Move the board"))).replace("{{PLACEHOLDER}}", e(t("Street address, or a town, or lat, lon")))
             .replace("{{ADDRESS}}", e(t("Address"))).replace("{{GO}}", e(t("Move the board here")))
+            .replace("{{SAVE_AS}}", e(t("Save as (optional): Home, Lake house")))
             .replace("{{HERE}}", e(t("Use this device's location"))).replace("{{HELP}}", help_))
+
+
+def places_section(cfg: Config) -> str:
+    """The Saved places card: every place the board has been, with its own
+    settings, and the forms to go back, save the current spot, rename or forget."""
+    from board import places as placesmod
+    e = html.escape
+    entries = cfgmod.places(cfg)
+    loc = cfg.location
+    here = placesmod.find(entries, loc.lat, loc.lon)
+    rows = []
+    for p in sorted(entries, key=lambda p: (p.get("kind") == placesmod.ROAMING, str(p.get("name", "")).lower())):
+        n = e(str(p["name"]))
+        kind = f' <span class="state">{e(t("roaming"))}</span>' if p.get("kind") == placesmod.ROAMING else ""
+        now = f' <span class="state"><span class="dot ok"></span>{e(t("here now"))}</span>' if p is here else ""
+        where = ", ".join(x for x in [str(p.get("place") or ""), t("saved {date}", date=str(p.get("saved") or ""))] if x and not x.endswith(" "))
+        go = "" if p is here else (f'<form method="post" action="/admin/places/go" class="inline"><input type="hidden" name="name" value="{n}">'
+                                    f'<button type="submit">{e(t("Go here"))}</button></form> ')
+        rename = (f'<form method="post" action="/admin/places/rename" class="inline"><input type="hidden" name="name" value="{n}">'
+                  f'<input type="text" name="new_name" placeholder="{e(t("New name"))}" aria-label="{e(t("New name"))}" size="12"> '
+                  f'<button type="submit">{e(t("Rename"))}</button></form> ')
+        forget = (f'<form method="post" action="/admin/places/forget" class="inline"><input type="hidden" name="name" value="{n}">'
+                  f'<button type="submit">{e(t("Forget"))}</button></form>')
+        rows.append(f'<div class="row keyrow"><span class="k"><b>{n}</b>{kind}{now}<br><small>{e(where)}</small></span><span class="placeacts">{go}{rename}{forget}</span></div>')
+    save = ""
+    if here is None or here.get("kind") == placesmod.ROAMING:
+        save = (f'<form method="post" action="/admin/places/save" class="inline">'
+                f'<input type="text" name="name" placeholder="{e(t("Save this place as"))}" aria-label="{e(t("Save this place as"))}"> '
+                f'<button type="submit">{e(t("Save"))}</button></form>')
+    help_ = " ".join([
+        t("Each place keeps the settings that belong to it: how far out to watch, the Amtrak station and known trains, the nature radii and favorite, the traffic feed and its key, and the runway crossings and main airport."),
+        t("They are saved when the board leaves and restored when it is back within a kilometer, whether by address or by the device's location."),
+        t("Keys, radios, the screen and updates belong to the board and never move."),
+    ])
+    body = "".join(rows) or f'<p class="help">{e(t("No places yet. The first move saves this one."))}</p>'
+    return f'<section class="card"><h2>{e(t("Saved places"))}</h2><p class="help">{e(help_)}</p>{body}{save}</section>'
+
+
+def edit_places(cfg, action: str, name: str, new: str = "") -> bool:
+    """Rename or forget a saved place in the file."""
+    from ruamel.yaml import YAML
+    from board import places as placesmod
+    yaml_rt = YAML(); yaml_rt.preserve_quotes = True; yaml_rt.indent(mapping=2, sequence=4, offset=2); yaml_rt.width = 200
+    doc = yaml_rt.load(cfg.path.read_text())
+    ok = placesmod.rename(doc, name, new) if action == "rename" else placesmod.forget(doc, name)
+    if not ok:
+        return False
+    if action == "rename" and placesmod.find(placesmod.entries(doc), float(doc["location"]["lat"]), float(doc["location"]["lon"])) is placesmod.by_name(placesmod.entries(doc), new):
+        doc["location"]["label"] = new.strip()          # renaming the place we are at renames the board's label too
+    tmp = cfg.path.with_suffix(".yaml.tmp")
+    with open(tmp, "w") as fp:
+        yaml_rt.dump(doc, fp)
+    tmp.replace(cfg.path)
+    return True
 SIMULATIONS = [
     ("aircraft", "Aircraft on the approach", "Puts a Southwest 737 on the approach for 45 seconds: a tile with the countdown, the route and the photo."),
     ("flight", "Followed flight", "A Southwest 737 most of the way from Austin, followed as a family member's flight: the onboard tile with the route map and the landing countdown, sped up so it lands, holds, drops to the bar and goes, all in about four minutes."),
@@ -778,7 +834,7 @@ def page_extra(cfg: Config, page_id: str, moved: str = "", rx: dict | None = Non
     e = html.escape
     if page_id == "location":
         moved_html = f'<div class="banner{" error" if moved.startswith("Move failed") else " ok"}">{e(moved)}</div>' if moved else ""
-        return {"before": _move_form(cfg, moved_html),
+        return {"before": _move_form(cfg, moved_html) + places_section(cfg),
                 "after": main_airport_form(cfg) + _location_section(cfg)}
     if page_id == "aircraft":
         return {"after": _flights_section(cfg, flights)}

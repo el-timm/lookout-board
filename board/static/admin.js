@@ -326,6 +326,8 @@ function t(s, kw) {
       note.textContent = t('Asking for the location...');
       navigator.geolocation.getCurrentPosition((pos) => {
         addr.value = pos.coords.latitude.toFixed(5) + ', ' + pos.coords.longitude.toFixed(5);
+        const src = $('#move-source'); if (src) src.value = 'device';   // the roaming place, unless a name is given
+
         note.textContent = t('Moving the board to {where}...', { where: addr.value });
         form.requestSubmit();
       }, (err) => {
