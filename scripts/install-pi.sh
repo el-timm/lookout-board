@@ -64,6 +64,19 @@ if [ ! -f /etc/systemd/journald.conf.d/lookout.conf ]; then
   echo "journal is now kept on disk (journalctl -b -1 shows the previous boot)."
 fi
 
+say "Shared memory the receivers write to survives ssh logouts"
+# The board runs as an ordinary user with no login session. logind's default
+# RemoveIPC=yes deletes every shared-memory file that user owns whenever the
+# user's last session ends, so an ssh login and logout as $RUN_AS wiped the
+# ADS-B receiver's /dev/shm directory and left readsb unable to write. Keep
+# the user's IPC, and keep a user manager alive for it (lingering).
+if [ ! -f /etc/systemd/logind.conf.d/lookout.conf ]; then
+  sudo mkdir -p /etc/systemd/logind.conf.d
+  printf '[Login]\nRemoveIPC=no\n' | sudo tee /etc/systemd/logind.conf.d/lookout.conf >/dev/null
+  sudo systemctl restart systemd-logind
+fi
+sudo loginctl enable-linger "$RUN_AS"
+
 say "systemd service (lookout-board)"
 sed -e "s|@ROOT@|$ROOT|g" -e "s|@USER@|$RUN_AS|g" deploy/lookout-board.service.in | sudo tee /etc/systemd/system/lookout-board.service >/dev/null
 sudo systemctl daemon-reload
