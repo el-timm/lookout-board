@@ -15,29 +15,50 @@ from __future__ import annotations
 
 import math
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import ephem
 
 from board.config import Config
+from board.geo import compass
 from board.i18n import t
 
 # (name, peak month, peak day, zenithal hourly rate, radiant constellation,
-# best viewing time, note). The card shows the best time, translated where it
-# is used; the note (where to look, what to expect) is kept for the record.
+# best viewing time, radiant right ascension in hours and declination in
+# degrees (J2000, rounded: a radiant is a region a few degrees across), the
+# best hour of the night as a local clock hour). The card shows the best time,
+# translated where it is used; the radiant is placed on the sheet's sky chart.
 METEOR_SHOWERS = [
-    ("Quadrantids", 1, 3, 120, "Bootes", "after midnight", "low in the north-east"),
-    ("Lyrids", 4, 22, 18, "Lyra", "after midnight", ""),
-    ("Eta Aquariids", 5, 6, 50, "Aquarius", "before dawn", "low in the east"),
-    ("Delta Aquariids", 7, 30, 25, "Aquarius", "after midnight", "south"),
-    ("Perseids", 8, 12, 100, "Perseus", "after midnight", "north-east"),
-    ("Draconids", 10, 8, 10, "Draco", "evening", "north"),
-    ("Orionids", 10, 21, 20, "Orion", "after midnight", "south-east"),
-    ("Taurids", 11, 5, 5, "Taurus", "evening", "slow bright fireballs"),
-    ("Leonids", 11, 17, 15, "Leo", "after midnight", "east"),
-    ("Geminids", 12, 14, 150, "Gemini", "all night", "best after 10pm"),
-    ("Ursids", 12, 22, 10, "Ursa Minor", "after midnight", "north"),
+    ("Quadrantids", 1, 3, 120, "Bootes", "after midnight", 15.3, 49, 5),
+    ("Lyrids", 4, 22, 18, "Lyra", "after midnight", 18.1, 34, 1),
+    ("Eta Aquariids", 5, 6, 50, "Aquarius", "before dawn", 22.5, -1, 5),
+    ("Delta Aquariids", 7, 30, 25, "Aquarius", "after midnight", 22.7, -16, 1),
+    ("Perseids", 8, 12, 100, "Perseus", "after midnight", 3.2, 58, 1),
+    ("Draconids", 10, 8, 10, "Draco", "evening", 17.5, 54, 21),
+    ("Orionids", 10, 21, 20, "Orion", "after midnight", 6.3, 16, 1),
+    ("Taurids", 11, 5, 5, "Taurus", "evening", 3.5, 14, 21),
+    ("Leonids", 11, 17, 15, "Leo", "after midnight", 10.1, 22, 1),
+    ("Geminids", 12, 14, 150, "Gemini", "all night", 7.5, 33, 0),
+    ("Ursids", 12, 22, 10, "Ursa Minor", "after midnight", 14.5, 76, 1),
 ]
+NIGHT_END_HOUR = 7          # the night the sheet describes runs from 6pm to 7am local
+
+
+def _clock(dt: datetime) -> str:
+    return dt.strftime("%-I:%M%p").lower()
+
+
+def _radiant(ra_h: float, dec: float) -> ephem.FixedBody:
+    b = ephem.FixedBody()
+    b._ra, b._dec, b._epoch = math.radians(ra_h * 15), math.radians(dec), ephem.J2000
+    return b
+
+
+def _altaz(obs: ephem.Observer, body, when_utc: datetime) -> tuple[float, float]:
+    """(altitude, azimuth) in degrees of a body from the observer at a moment."""
+    obs.date = when_utc
+    body.compute(obs)
+    return math.degrees(float(body.alt)), math.degrees(float(body.az))
 SUPERMOON_KM = 360_000
 AU_KM = 149_597_870.7
 
@@ -73,9 +94,12 @@ class SkyEventsSource:
         now = self._now_local()
         today = now.date()
         events: list[dict] = []
+        obs = ephem.Observer()
+        obs.lat, obs.lon = str(self.cfg.location.lat), str(self.cfg.location.lon)
+        obs.pressure = 0
 
         # Meteor showers: within the horizon, including last night's peak (still active).
-        for name, mon, day, zhr, radiant, best, _note in METEOR_SHOWERS:
+        for name, mon, day, zhr, radiant, best, ra_h, dec, best_hour in METEOR_SHOWERS:
             for year in (today.year, today.year + 1):
                 try:
                     peak = today.replace(year=year, month=mon, day=day)
@@ -83,14 +107,16 @@ class SkyEventsSource:
                     continue
                 delta = (peak - today).days
                 if -1 <= delta <= horizon_days:
-                    events.append({"kind": "meteor", "name": name, "date": peak.isoformat(),
-                                   "days": delta, "when": self._peaks(delta),
-                                   "detail": t("meteors, {zhr}/hr, {best}", zhr=zhr, best=t(best)), "radiant": radiant, "icon": "meteor"})
+                    ev = {"kind": "meteor", "name": name, "date": peak.isoformat(),
+                          "days": delta, "when": self._peaks(delta),
+                          "detail": t("meteors, {zhr}/hr, {best}", zhr=zhr, best=t(best)), "radiant": radiant, "icon": "meteor"}
+                    try:
+                        ev.update(self._meteor_sky(obs, _radiant(ra_h, dec), max(peak, today), best_hour, now))
+                    except Exception:
+                        pass                    # the card still shows without a chart
+                    events.append(ev)
 
         # Moon: full moons (supermoon or not), lunar eclipses; new moons: solar eclipses.
-        obs = ephem.Observer()
-        obs.lat, obs.lon = str(self.cfg.location.lat), str(self.cfg.location.lon)
-        obs.pressure = 0
         d = ephem.Date(datetime.now(timezone.utc))
         end = ephem.Date(d + horizon_days)
         cursor = d
@@ -104,17 +130,24 @@ class SkyEventsSource:
             when_local = self._to_local(full)
             delta = (when_local.date() - today).days
             lunar = self._lunar_eclipse(full)
+            ev = None
             if lunar:
-                events.append({"kind": "lunar_eclipse", "name": lunar, "date": when_local.date().isoformat(),
-                               "days": delta, "when": self._when(delta, when_local), "detail": self._lunar_visibility(obs, full),
-                               "icon": "lunar_eclipse"})
+                ev = {"kind": "lunar_eclipse", "name": lunar, "date": when_local.date().isoformat(),
+                      "days": delta, "when": self._when(delta, when_local), "detail": self._lunar_visibility(obs, full),
+                      "icon": "lunar_eclipse"}
             elif km <= SUPERMOON_KM:
-                events.append({"kind": "supermoon", "name": t("Supermoon"), "date": when_local.date().isoformat(), "days": delta,
-                               "when": self._when(delta, when_local), "detail": t("full moon at its closest, {km} km", km=km_text),
-                               "icon": "fullmoon"})
+                ev = {"kind": "supermoon", "name": t("Supermoon"), "date": when_local.date().isoformat(), "days": delta,
+                      "when": self._when(delta, when_local), "detail": t("full moon at its closest, {km} km", km=km_text),
+                      "icon": "fullmoon"}
             elif delta <= 7:
-                events.append({"kind": "full_moon", "name": t("Full moon"), "date": when_local.date().isoformat(), "days": delta,
-                               "when": self._when(delta, when_local), "detail": t("rises around sunset, {km} km", km=km_text), "icon": "fullmoon"})
+                ev = {"kind": "full_moon", "name": t("Full moon"), "date": when_local.date().isoformat(), "days": delta,
+                      "when": self._when(delta, when_local), "detail": t("rises around sunset, {km} km", km=km_text), "icon": "fullmoon"}
+            if ev:
+                try:
+                    ev.update(self._moon_sky(obs, when_local, full if lunar else None))
+                except Exception:
+                    pass
+                events.append(ev)
             cursor = full + 1
         cursor = d
         while True:
@@ -125,17 +158,115 @@ class SkyEventsSource:
             if solar:
                 when_local = self._to_local(ephem.Date(solar["max_at"]))
                 delta = (when_local.date() - today).days
-                events.append({"kind": "solar_eclipse", "name": t("Solar eclipse"), "date": when_local.date().isoformat(), "days": delta,
-                               "when": self._when(delta, when_local),
-                               "detail": t("about {pct}% of the Sun covered here, greatest at {time}. Eye protection needed.",
-                                           pct=solar["coverage"], time=when_local.strftime("%-I:%M%p").lower()),
-                               "icon": "solar_eclipse"})
+                ev = {"kind": "solar_eclipse", "name": t("Solar eclipse"), "date": when_local.date().isoformat(), "days": delta,
+                      "when": self._when(delta, when_local),
+                      "detail": t("about {pct}% of the Sun covered here, greatest at {time}. Eye protection needed.",
+                                  pct=solar["coverage"], time=when_local.strftime("%-I:%M%p").lower()),
+                      "icon": "solar_eclipse"}
+                try:
+                    alt, az = _altaz(obs, ephem.Sun(), when_local.astimezone(timezone.utc))
+                    ev["look"] = {"az": int(round(az)), "alt": int(round(alt)), "dir": compass(az), "at": _clock(when_local), "label": "Sun"}
+                except Exception:
+                    pass
+                events.append(ev)
             cursor = new + 1
 
         events.sort(key=lambda e: (e["days"], e["kind"]))
         return events
 
     # ------------------------------------------------------------------
+    # Where to look: numbers for the sheet's all-sky chart and its rows. All
+    # local times are the board's zone; the night runs 6pm to 7am.
+
+    def _meteor_sky(self, obs: ephem.Observer, body: ephem.FixedBody, night: date, best_hour: int, now: datetime) -> dict:
+        """The radiant on the event night: where it is at the best hour (or now,
+        if it is dark now and the radiant is up), when it rises, when it is
+        highest, and what the Moon does that night."""
+        tz = now.tzinfo
+        evening = datetime.combine(night, datetime.min.time(), tz).replace(hour=18)
+        best = evening.replace(hour=best_hour) + (timedelta(days=1) if best_hour < 18 else timedelta(0))
+        out: dict = {}
+        # The moment to show.
+        moment, at = best, _clock(best)
+        if night == now.date() or (night == (now - timedelta(hours=NIGHT_END_HOUR)).date()):
+            sun_alt, _ = _altaz(obs, ephem.Sun(), now.astimezone(timezone.utc))
+            r_alt, _ = _altaz(obs, body, now.astimezone(timezone.utc))
+            if sun_alt < -6 and r_alt > 0:
+                moment, at = now, "now"
+        alt, az = _altaz(obs, body, moment.astimezone(timezone.utc))
+        if alt > 0:
+            out["look"] = {"az": int(round(az)), "alt": int(round(alt)), "dir": compass(az), "at": at, "label": "radiant"}
+        else:
+            out["look_below"] = {"at": at}
+        # Rising and highest point, from the start of the night.
+        obs.date = evening.astimezone(timezone.utc)
+        try:
+            rise = obs.next_rising(body)
+            rise_local = self._to_local(rise)
+            if rise_local <= evening.replace(hour=NIGHT_END_HOUR) + timedelta(days=1):
+                _, raz = _altaz(obs, body, rise_local.astimezone(timezone.utc))
+                out["radiant_rise"] = {"time": _clock(rise_local), "dir": compass(raz)}
+            else:
+                out["radiant_rise"] = {"never": True}            # rises after dawn: not up in the dark this night
+        except ephem.AlwaysUpError:
+            out["radiant_rise"] = {"always": True}
+        except ephem.NeverUpError:
+            out["radiant_rise"] = {"never": True}
+        try:
+            obs.date = evening.astimezone(timezone.utc)
+            transit = self._to_local(obs.next_transit(body))
+            talt, taz = _altaz(obs, body, transit.astimezone(timezone.utc))
+            out["radiant_high"] = {"time": _clock(transit), "alt": int(round(talt)), "dir": compass(taz),
+                                   "daylight": transit > evening.replace(hour=NIGHT_END_HOUR) + timedelta(days=1)}
+        except Exception:
+            pass
+        # The Moon that night, at the moment shown.
+        moon = ephem.Moon()
+        malt, _ = _altaz(obs, moon, moment.astimezone(timezone.utc))
+        lit = int(round(float(moon.phase)))
+        m: dict = {"lit": lit}
+        try:
+            if malt > 0:
+                m["up_until"] = _clock(self._to_local(obs.next_setting(moon)))
+            else:
+                rise_local = self._to_local(obs.next_rising(moon))
+                if rise_local <= evening.replace(hour=NIGHT_END_HOUR) + timedelta(days=1):
+                    m["rises"] = _clock(rise_local)
+                else:
+                    m["down"] = True
+        except Exception:
+            pass
+        out["moon"] = m
+        return out
+
+    def _moon_sky(self, obs: ephem.Observer, when_local: datetime, eclipse_at: ephem.Date | None) -> dict:
+        """The Moon's arc on the event night (rise, highest, set), as the chart
+        draws a satellite pass; for a lunar eclipse also where the Moon is at
+        greatest eclipse, when it is up here."""
+        tz = when_local.tzinfo
+        night = when_local.date() if when_local.hour >= 12 else when_local.date() - timedelta(days=1)
+        noon = datetime.combine(night, datetime.min.time(), tz).replace(hour=12)
+        moon = ephem.Moon()
+        out: dict = {}
+        obs.date = noon.astimezone(timezone.utc)
+        rise = self._to_local(obs.next_rising(moon))
+        _, raz = _altaz(obs, moon, rise.astimezone(timezone.utc))
+        obs.date = rise.astimezone(timezone.utc)
+        transit = self._to_local(obs.next_transit(moon))
+        talt, taz = _altaz(obs, moon, transit.astimezone(timezone.utc))
+        obs.date = transit.astimezone(timezone.utc)
+        sett = self._to_local(obs.next_setting(moon))
+        _, saz = _altaz(obs, moon, sett.astimezone(timezone.utc))
+        out["path"] = {"start": _clock(rise), "start_dir": compass(raz), "max_alt": int(round(talt)), "max_dir": compass(taz),
+                       "max_time": _clock(transit), "end": _clock(sett), "end_dir": compass(saz)}
+        if eclipse_at is not None:
+            mid = self._to_local(eclipse_at)
+            alt, az = _altaz(obs, moon, mid.astimezone(timezone.utc))
+            if alt > 0:
+                out["look"] = {"az": int(round(az)), "alt": int(round(alt)), "dir": compass(az), "at": _clock(mid), "label": "Moon"}
+            else:
+                out["look_below"] = {"at": _clock(mid)}
+        return out
 
     def _to_local(self, when: ephem.Date) -> datetime:
         dt = when.datetime().replace(tzinfo=timezone.utc)

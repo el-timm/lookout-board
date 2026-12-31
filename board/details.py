@@ -38,7 +38,7 @@ SATELLITE_NOTES = {
 }
 CHART_NOTE = "the dot is where it sits: the center is straight overhead, the rim is the horizon, north at the top"
 EVENT_NOTES = {
-    "meteor": "Meteor showers are the dust trails of comets. Look away from the Moon and streetlights, give your eyes 20 minutes, and no telescope: the streaks are fast and wide.",
+    "meteor": "The dust trail of a comet. Streaks appear anywhere in the sky and trace back to the radiant; the longest show 30 to 60 degrees from it, so look high and toward your darkest sky, not at the radiant. Away from the Moon and streetlights, give your eyes 20 minutes; no telescope.",
     "supermoon": "A full Moon near its closest point to Earth: about 7% larger and 15% brighter than an average full Moon.",
     "full_moon": "The Moon opposite the Sun, rising at sunset and up all night.",
     "lunar_eclipse": "The Moon passes through Earth's shadow. Safe to watch with the naked eye; the Moon often turns copper-red.",
@@ -413,8 +413,47 @@ def sky_event_details(x: dict) -> Rows:
     _add(rows, t("When"), x.get("when"))
     _add(rows, t("Date"), x.get("date"))
     _add(rows, t("Details"), x.get("detail"))
-    _add(rows, t("Radiant"), t("constellation {name}", name=x['radiant']) if x.get("radiant") else None)
-    note = EVENT_NOTES.get(x.get("kind", ""))
+    look, below = x.get("look") or {}, x.get("look_below") or {}
+    kind = x.get("kind", "")
+    if kind == "meteor":
+        _add(rows, t("Radiant"), t("constellation {name}", name=x['radiant']) if x.get("radiant") else None)
+        if look:
+            where = t("{dir}, {alt}° up, now", dir=look['dir'], alt=look['alt']) if look.get("at") == "now" \
+                else t("{dir}, {alt}° up at {time}", dir=look['dir'], alt=look['alt'], time=look['at'])
+            _add(rows, t("Where to look"), t("{where}: the meteors fan out from there, so face about halfway between it and the darkest part of your sky", where=where))
+        elif below:
+            _add(rows, t("Where to look"), t("the radiant is below the horizon at {time}; the shower starts once it has risen", time=below['at']))
+        rise = x.get("radiant_rise") or {}
+        if rise.get("always"):
+            _add(rows, t("Radiant rises"), t("up all night here"))
+        elif rise.get("never"):
+            _add(rows, t("Radiant rises"), t("not during the dark hours here; a poor night for this shower"))
+        elif rise.get("time"):
+            _add(rows, t("Radiant rises"), t("{time} in the {dir}; few meteors before then, more as it climbs", time=rise['time'], dir=rise['dir']))
+        high = x.get("radiant_high") or {}
+        if high.get("time"):
+            _add(rows, t("Highest"), t("{time}, {alt}° in the {dir}, after daybreak", time=high['time'], alt=high['alt'], dir=high['dir']) if high.get("daylight")
+                 else t("{time}, {alt}° in the {dir}", time=high['time'], alt=high['alt'], dir=high['dir']))
+        moon = x.get("moon") or {}
+        if "lit" in moon:
+            if moon.get("up_until"):
+                _add(rows, t("Moon that night"), t("{lit}% lit, up until {time}; the fainter meteors are lost until it sets", lit=moon['lit'], time=moon['up_until']))
+            elif moon.get("rises"):
+                _add(rows, t("Moon that night"), t("{lit}% lit, rises {time}; dark skies before then", lit=moon['lit'], time=moon['rises']))
+            else:
+                _add(rows, t("Moon that night"), t("{lit}% lit, down all night: dark skies", lit=moon['lit']))
+    path = x.get("path") or {}
+    if path:
+        _add(rows, t("Moonrise"), t("{time} in the {dir}", time=path['start'], dir=path['start_dir']))
+        _add(rows, t("Highest"), t("{time}, {alt}° in the {dir}", time=path['max_time'], alt=path['max_alt'], dir=path['max_dir']))
+        _add(rows, t("Moonset"), t("{time} in the {dir}", time=path['end'], dir=path['end_dir']))
+    if kind in ("lunar_eclipse", "solar_eclipse"):
+        body = t("the Moon") if kind == "lunar_eclipse" else t("the Sun")
+        if look:
+            _add(rows, t("Greatest eclipse"), t("{time}, {body} {dir} {alt}° up", time=look['at'], body=body, dir=look['dir'], alt=look['alt']))
+        elif below:
+            _add(rows, t("Greatest eclipse"), t("{time}, with {body} below the horizon here", time=below['at'], body=body))
+    note = EVENT_NOTES.get(kind)
     _add(rows, t("About"), t(note) if note else None)
     return rows
 

@@ -120,7 +120,8 @@ class SkySource:
             if fig:
                 figures[abbr_of[c]] = fig["svg"]
                 overhead_images.append({"name": c, "abbr": abbr_of[c], "image": f"/constellation/{abbr_of[c]}.svg",
-                                        "where": t("{dir} {alt}° up", dir=fig["dir"], alt=fig["alt"])})
+                                        "where": t("{dir} {alt}° up", dir=fig["dir"], alt=fig["alt"]),
+                                        "az": fig["az"], "alt": fig["alt"], "dir": fig["dir"]})   # for the sheet's sky chart
 
         return {
             "when": when_label,

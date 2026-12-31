@@ -134,6 +134,9 @@
      slot is 2.3 times as wide as tall), the picture takes the rest. */
   .m-map.two { justify-content: flex-start; }
   .m-map.two .skymap { flex: 0 0 43.5%; width: 43.5%; height: 100%; }
+  .m-map.two.figure { justify-content: space-between; }
+  .m-map.two.figure .skymap { flex: 0 0 58%; width: 58%; }
+  .m-map.two.figure img { height: 100%; width: auto; object-fit: contain; background: #000; border-radius: 6px; }
   .m-map.two img { flex: 1 1 0; min-width: 0; width: 0; height: 100%; object-fit: cover; margin-left: 2%; border-radius: 6px; }
   .m-map.two.planet img { object-fit: contain; }
   /* Plan map, sky map and photo: two squares on the slot's height, the photo takes the rest. */
@@ -647,8 +650,18 @@ function routeMapSvg(f, cls) {
     <rect x="0" y="0" width="${W}" height="${H}" fill="#050505"/>${out}</svg>`;
 }
 
+// A constellation's sheet: the all-sky chart with the figure's centre marked,
+// so "look NW 60° up" is a place on the sky, beside the stick figure.
 function conTap(c) {
-  return tap('con:' + c.abbr, { title: c.name, sub: t('look {where}', { where: c.where || '' }), kind: t('Constellation overhead'), photo: c.image ? c.image + '?' + Math.floor(Date.now() / 60000) : null, rows: c.details || [], tall: true });
+  const img = c.image ? c.image + '?' + Math.floor(Date.now() / 60000) : null;
+  const spec = { title: c.name, sub: t('look {where}', { where: c.where || '' }), kind: t('Constellation overhead'), rows: c.details || [] };
+  if (typeof c.az === 'number' && typeof c.alt === 'number') {
+    spec.svg = `<div class="m-map two figure">${skyMapSvg(null, { az: c.az, alt: c.alt }, { steady: true, label: c.name })}${img ? `<img src="${esc(img)}" alt="">` : ''}</div>`;
+    spec.figure = !!img;
+  } else {
+    spec.photo = img; spec.tall = true;
+  }
+  return tap('con:' + c.abbr, spec);
 }
 // The week ahead, a card per day, in the charts layout (sized by layout()).
 // The weather sheet's body: the week as cards (day, icon, high, low, chance
@@ -1202,8 +1215,18 @@ function moonTap(e) {
   const pic = s.moon_up ? bodyPicture(t('Moon'), s.moon_az, s.moon_alt, s.moon_image) : { photo: s.moon_image };
   return tap('moon', Object.assign({ title: t('The Moon'), sub: mo.is_up ? t('up now, {dir} {alt}°', { dir: mo.dir, alt: mo.alt }) : (mo.moonrise ? t('rises {time}', { time: mo.moonrise }) : ''), kind: t('Tonight'), rows: (e.details || {}).moon || [] }, pic));
 }
+// A sky event's sheet: the all-sky chart with what can be placed on it (the
+// radiant of a meteor shower at the best hour, the Moon's arc for the night,
+// the Sun or Moon at greatest eclipse) beside the rows; the icon when there
+// is nothing to place.
 function eventTap(x) {
-  return tap('skyevent:' + x.name + ':' + x.date, { title: x.name, sub: x.when, kind: t('Sky event'), icon: x.icon, rows: x.details || [] });
+  const spec = { title: x.name, sub: x.when, kind: t('Sky event'), icon: x.icon, rows: x.details || [] };
+  if (x.look || x.path) {
+    const label = x.look ? (x.look.label === 'radiant' ? t('radiant') : x.look.label === 'Sun' ? t('Sun') : t('Moon')) : '';
+    spec.svg = `<div class="m-map">${skyMapSvg(x.path || null, x.look ? { az: x.look.az, alt: x.look.alt } : null, { steady: true, label: label })}</div>`;
+    spec.icon = null;
+  }
+  return tap('skyevent:' + x.name + ':' + x.date, spec);
 }
 function etaHtml(i) {
   if (i.now) return `<span class="time">${t('now')}</span>`;
@@ -1712,7 +1735,7 @@ function showModal(id, refresh) {
   // The picture slot: a photo is 3:2, a tall one portrait, a map and photo
   // 2.3:1, three parts 3.4:1; the wide ones shrink so the title keeps room.
   // On a narrow screen the picture takes the full width above the titles.
-  const ratio = d.tall ? 0.72 : d.wide3 ? 3.4 : d.wide ? 2.3 : d.map ? 2.0 : 1.5;
+  const ratio = d.tall ? 0.72 : d.wide3 ? 3.4 : d.wide ? 2.3 : d.map ? 2.0 : d.figure ? 1.7 : 1.5;
   const pad = parseFloat(getComputedStyle(sheet).paddingLeft) || 0;
   let ph, pw;
   if (narrow) {
