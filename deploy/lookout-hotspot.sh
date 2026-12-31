@@ -50,6 +50,13 @@ try_known() {
 case "${1:-check}" in
   check)
     c=$(active_con)
+    # Another link (the Ethernet jack, a USB modem) carrying the default route
+    # means the board is reachable already: no hotspot needed, and one that is
+    # up with nobody on it comes down so the radio is free to join a network.
+    if ip route show default 2>/dev/null | grep -qv "dev $IFACE"; then
+      if [ "$c" = "$HOTSPOT" ] && [ "$(stations)" -eq 0 ]; then log "wired link up and nobody on the hotspot: dropping it"; nmcli con down "$HOTSPOT" >/dev/null 2>&1; rm -f "$STAMP"; fi
+      exit 0
+    fi
     if [ -z "$c" ]; then
       case "$(dev_state)" in
         connecting*|prepare*|config*|"ip-config"*|"need-auth"*) exit 0 ;;   # still trying a known network

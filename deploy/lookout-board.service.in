@@ -8,6 +8,11 @@ Wants=network-online.target
 [Service]
 User=@USER@
 WorkingDirectory=@ROOT@
+# A Pi has no battery clock: it boots on the last time it saved and NTP steps
+# the clock once the network is up, which after a drive is hours. Give the
+# sync up to a minute so the board starts on the right time; with no internet
+# (a hotspot, a cabin) start anyway after that.
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 30); do [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ] && exit 0; sleep 2; done; exit 0'
 ExecStart=@ROOT@/.venv/bin/python -m board.main
 Restart=always
 RestartSec=5
