@@ -1729,7 +1729,10 @@ function render(s) {
     const canAdd = !!fl.screen_add;
     board.classList.toggle('follow', canAdd);
     $('follow-btn').classList.toggle('on', canAdd);
-    $('follow-btn').style.bottom = strip.length ? ($('mentions').offsetHeight + 6) + 'px' : '';
+    // Above the mentions strip, and above the place watch's bar when that is up (it sits over the strip).
+    const noticeUp = $('notice') && $('notice').classList.contains('on') ? $('notice').offsetHeight + 10 : 0;
+    const lift = Math.max(noticeUp, strip.length ? $('mentions').offsetHeight + 6 : 0);
+    $('follow-btn').style.bottom = lift ? lift + 'px' : '';
     const nFollowed = (fl.list || []).length;
     if (canAdd) setHtml('follow-btn', `<span class="ico">${ICON.plane}</span>${esc(t('Follow a flight'))}<span class="plus">+</span>` +
       (nFollowed ? `<span class="count" title="${esc(t('{n} followed', { n: nFollowed }))}">${nFollowed}</span>` : ''));
