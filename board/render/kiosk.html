@@ -1592,7 +1592,7 @@ function openStream() {
   src.addEventListener('state', ev => { onMessage(); takeState(JSON.parse(ev.data)); });
   // Sections: top-level keys, and the env section one key at a time ("env.sun"
   // changes every second and is tiny; "env.weather" is large and rare).
-  const ENV_KEYS = ['weather', 'sky', 'sun', 'satellites', 'flow', 'sky_events', 'next_up', 'last', 'units', 'timezone', 'idle', 'panel3', 'mentions', 'details', 'upcoming', 'nature', 'receivers', 'map', 'santa', 'lang', 'flights'];
+  const ENV_KEYS = ['weather', 'sky', 'sun', 'satellites', 'flow', 'sky_events', 'next_up', 'last', 'units', 'timezone', 'idle', 'panel3', 'mentions', 'details', 'upcoming', 'nature', 'receivers', 'map', 'santa', 'lang', 'flights', 'notice', 'tls_port'];
   const names = ['tiles', 'env', 'events', 'idle', 'server_started', 'env.other'].concat(ENV_KEYS.map(k => 'env.' + k));
   for (const name of names) src.addEventListener(name, ev => {
     onMessage();
