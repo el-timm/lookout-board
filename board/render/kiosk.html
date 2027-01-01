@@ -1423,13 +1423,18 @@ function layout() {
     t.classList.toggle('row', row); t.classList.toggle('col', !row);
     const u = row ? Math.min(w * 0.55, h * 0.9) : Math.min(w * 1.1, h * 0.8);
     t.style.setProperty('--u', (u / 100) + 'px');
+    // The inner box and the picture get their heights in pixels. Old Safari
+    // (the iPad mini 2) knows neither aspect-ratio nor a percentage height
+    // inside a flex item: left to itself it drew the picture at its natural
+    // size and pushed the title below the tile's edge when two pictured
+    // tiles stacked the picture above the text.
+    const inner = t.querySelector('.inner');
+    if (inner) inner.style.height = h + 'px';
     const photo = t.querySelector('.photo');
     const photoCap = Math.round(h * (row ? 0.9 : narrow ? 0.4 : 0.48));   // stacked on a phone: the text keeps three lines of room
-    if (photo) photo.style.maxHeight = photoCap + 'px';
-    // A route map is an inline SVG: old Safari gives it no height of its own,
-    // so it gets the photo's 16:9 in pixels, within the same cap.
-    if (photo && photo.classList.contains('routemap') && photo.clientWidth) {
-      photo.style.height = Math.min(Math.round(photo.clientWidth * 9 / 16), photoCap) + 'px';
+    if (photo) {
+      photo.style.maxHeight = photoCap + 'px';
+      if (photo.clientWidth) photo.style.height = Math.min(Math.round(photo.clientWidth * 9 / 16), photoCap) + 'px';
     }
   }
 
