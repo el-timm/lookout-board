@@ -39,6 +39,11 @@ class BoardState:
         self.viewers = 0
         self.always_watched = False
         self.last_viewer_at = time.time()      # from boot, so a fresh board waits the full period
+        # The place watch's offer to the kiosk (board/placewatch.py): one notice at
+        # a time, drawn as a bar with buttons; dismissed ones by fingerprint key.
+        self.notice: dict | None = None
+        self._dismissed: set[str] = set()
+        self.placewatch = None
 
     def viewer_opened(self) -> None:
         with self.lock:
@@ -53,6 +58,35 @@ class BoardState:
     def viewer_count(self) -> int:
         with self.lock:
             return self.viewers + (1 if self.always_watched else 0)
+
+    def set_notice(self, notice: dict | None) -> None:
+        """A new offer, or none: screens hear about it at once (a tapped button
+        must not wait for the loop's next pass to take the bar down)."""
+        with self.lock:
+            self.notice = notice
+            if "notice" in self.env:
+                self.env = dict(self.env, notice=notice)
+                self.version += 1
+                self.cond.notify_all()
+
+    def notice_now(self, now: float | None = None) -> dict | None:
+        """The current notice, dropping one that has timed out."""
+        now = time.time() if now is None else now
+        with self.lock:
+            n = self.notice
+            if n and n.get("until") and now > n["until"]:
+                self.notice = n = None
+            return n
+
+    def dismiss_notice(self, nid: str) -> None:
+        with self.lock:
+            self._dismissed.add(nid)
+        if self.notice and self.notice.get("id") == nid:
+            self.set_notice(None)
+
+    def notice_dismissed(self, nid: str) -> bool:
+        with self.lock:
+            return nid in self._dismissed
 
     def request_restart(self, reason: str, wait: bool = True) -> None:
         """Ask the loop for a clean exit; `wait` lets it hold for a quiet screen."""

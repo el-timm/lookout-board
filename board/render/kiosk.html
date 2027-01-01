@@ -183,6 +183,14 @@
   /* Until the first state with data arrives: a quiet note with a slow ring, never a black board of empty headings. */
   #loading { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; color: #888; font-size: 18px; z-index: 30; }
   #loading.hide { display: none; }
+  /* The place watch's offer (board/placewatch.py): a bar along the bottom with big buttons for Guided Access. */
+  #notice { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; display: none; align-items: center; flex-wrap: wrap; gap: 0.8em;
+            padding: 0.7em 1em; background: #141414; border-top: 2px solid var(--amber); color: #eee; line-height: 1.3; }
+  #notice.on { display: flex; }
+  #notice .txt { flex: 1 1 14em; min-width: 0; }
+  #notice .acts { display: flex; flex-wrap: wrap; gap: 0.5em; }
+  #notice button { font: inherit; font-weight: 600; padding: 0.55em 1em; border: 0; border-radius: 0.5em; background: var(--amber); color: #000; }
+  #notice button.quiet { background: #333; color: #ddd; }
   #loading .ring { width: 44px; height: 44px; border-radius: 50%; border: 3px solid #222; border-top-color: var(--cyan); -webkit-animation: spin 1.1s linear infinite; animation: spin 1.1s linear infinite; }
   @-webkit-keyframes spin { to { -webkit-transform: rotate(360deg); } }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -388,6 +396,7 @@
   <div class="m-titles"><div class="m-title"></div><div class="m-sub"></div><div class="m-kind"></div></div></div>
   <div class="m-rows"></div><div class="m-foot"></div></div></div>
 <div id="follow-btn"></div>
+<div id="notice"><div class="txt"></div><div class="acts"></div></div>
 <div id="loading"><div class="ring"></div><div id="loading-text">Getting the board ready</div></div>
 <div id="fdialog"><div class="box"><div class="x" data-fclose="1">&times;</div><div class="title"></div><div class="body"></div><div class="foot"></div></div></div>
 <script>
@@ -1355,6 +1364,8 @@ function layout() {
   }
   const vmin = Math.min(board.clientWidth, board.clientHeight) / 100;
   const envEl = $('env');
+  const noticeEl = $('notice');
+  if (noticeEl) noticeEl.style.fontSize = Math.max(16, Math.round(vmin * 2.4)) + 'px';
 
   // Top strip: type from panel width, then the strip as tall as its tallest panel.
   const panels = Array.prototype.slice.call(document.querySelectorAll('.panel'));
@@ -1621,6 +1632,27 @@ function supervise() {
   if (model && model.env && model.env.last && isDim(model.env.last) && events.querySelector('.tile.dim')) render(model);
   offline();
 }
+// The place watch's offer: a bar with buttons. A button posts its action; the
+// location button asks the device (on the https kiosk) or opens the https
+// kiosk (on the plain one, where a browser will not share a location).
+let NOTICE = null, noticeKey = '';
+function renderNotice(n, tlsPort) {
+  const el = $('notice');
+  if (!el) return;
+  const fb = $('follow-btn');
+  if (!n || !n.text) { el.classList.remove('on'); NOTICE = null; noticeKey = ''; if (fb) fb.style.bottom = ''; return; }
+  const key = n.id + '|' + n.text;
+  NOTICE = { n: n, tls: tlsPort };
+  if (key === noticeKey && el.classList.contains('on')) return;
+  noticeKey = key;
+  el.querySelector('.txt').textContent = n.text;
+  el.querySelector('.acts').innerHTML = (n.actions || []).map((a, i) => `<button type="button" data-ni="${i}"${a.quiet ? ' class="quiet"' : ''}>${esc(a.label)}</button>`).join('');
+  el.classList.add('on');
+  if (fb) fb.style.bottom = (el.offsetHeight + 10) + 'px';      // the Follow-a-flight button rides above the bar
+}
+function noticePost(url, fields) {
+  return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() }).catch(() => {});
+}
 function render(s) {
     const e = s.env || {};
     // ?preview=sat pretends the next pass starts in 5 minutes, to see the satellite tile.
@@ -1629,6 +1661,7 @@ function render(s) {
       if (typeof n.start_epoch === 'number') n.start_epoch = serverNow() + 300;
     }
     env(e);
+    renderNotice(e.notice, e.tls_port);
     if (PREVIEW === 'offline') { offline(); return; }
     const tiles = (PREVIEW === 'idle' || PREVIEW === 'day' || PREVIEW === 'night') ? [] : s.tiles;
     let html;
@@ -1943,6 +1976,30 @@ $('fdialog').addEventListener('input', function (ev) {
 });
 $('fdialog').addEventListener('focusin', function (ev) { if (ev.target.id === 'fd-from' || ev.target.id === 'fd-to') fdField = ev.target; });
 $('follow-btn').addEventListener('click', function (ev) { ev.stopPropagation(); if (fdOpen) closeFlights(); else openFlights(); });
+$('notice').addEventListener('click', function (ev) {
+  ev.stopPropagation();
+  const b = ev.target.closest ? ev.target.closest('button[data-ni]') : null;
+  if (!b || !NOTICE) return;
+  const a = (NOTICE.n.actions || [])[parseInt(b.getAttribute('data-ni'), 10)];
+  if (!a) return;
+  const txt = $('notice').querySelector('.txt');
+  if (a.act === 'locate') {
+    if (!window.isSecureContext || !navigator.geolocation) {
+      txt.textContent = t('Browsers only share a location with a secure page: opening the https board in a new window.');
+      window.open('https://' + location.hostname + ':' + (NOTICE.tls || 8443) + '/kiosk', '_blank');
+      return;
+    }
+    txt.textContent = t('Asking for the location...');
+    navigator.geolocation.getCurrentPosition(pos => {
+      txt.textContent = t('Moving the board...');
+      noticePost('/admin/move', { address: pos.coords.latitude.toFixed(5) + ', ' + pos.coords.longitude.toFixed(5), source: 'device', name: '' });
+    }, err => {
+      txt.textContent = err.code === 1 ? t('Location permission was refused.') : t('Could not get a location ({error}).', { error: err.message });
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+    return;
+  }
+  if (a.post) { txt.textContent = t('Working...'); noticePost(a.post, a.fields || {}); }
+});
 
 document.addEventListener('click', function (ev) {
   if (fdOpen) return;                       // the dialog handles its own taps

@@ -260,7 +260,7 @@ def discover(address: str, airport_nm: float = 15, heliport_nm: float = 6, rail_
             "timezone": tz, "airports": airport_cfg, "rail_lines": rail_cfg, "notes": notes}
 
 
-def apply(cfg_path: Path, found: dict, remember: bool = True, source: str = "typed", name: str = "") -> dict:
+def apply(cfg_path: Path, found: dict, remember: bool = True, source: str = "typed", name: str = "", ids: list[str] | None = None) -> dict:
     """Write a discovery result into config.yaml, keeping comments and everything
     else, in one atomic rewrite: the place being left is saved, the destination
     is matched against the saved places (board/places.py) and its settings,
@@ -273,7 +273,7 @@ def apply(cfg_path: Path, found: dict, remember: bool = True, source: str = "typ
     doc = yaml_rt.load(cfg_path.read_text())
     left = places.remember(doc)["name"] if remember else ""
     found = dict(found, place=place_label(found["lat"], found["lon"]) or "")
-    arrival = places.arrive(doc, found, source=source, name=name)
+    arrival = places.arrive(doc, found, source=source, name=name, ids=ids)
     entry = arrival["entry"]
     # The label is the saved place's name ("Home"); roaming shows the town the geocoder gave.
     doc["location"]["label"] = entry["name"] if entry.get("kind") == places.SAVED else found["label"]

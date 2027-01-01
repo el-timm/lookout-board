@@ -16,9 +16,13 @@ a week of tuning on the road travels along but never touches Home.
 
 A move matches by coordinates alone, within MATCH_KM, because the same house
 is reached one day by a typed address and the next by a GPS fix a hundred
-metres off. Nothing here talks to the network; the move flow in locate.py
-calls these with the ruamel document it is about to write, so a move is one
-atomic rewrite of the file.
+metres off. A place also remembers the networks it was confirmed on (the
+router's address, the Wi-Fi name: board/netid.py), learned only from a
+confirmed move or an explicit "we are here", which is how the board later
+recognises a place by its network (board/placewatch.py). The move flow in
+locate.py calls these with the ruamel document it is about to write, so a
+move is one atomic rewrite of the file; `move()` below is the whole move,
+shared by the settings page, the kiosk and the watch.
 """
 
 from __future__ import annotations
@@ -75,6 +79,25 @@ def by_name(places: list, name: str):
 
 def roaming(places: list):
     return next((p for p in places if p.get("kind") == ROAMING), None)
+
+
+def match(places: list, ids: list[str]):
+    """The place that knows one of these network identifiers: a saved place
+    before the roaming one; None when nobody does."""
+    wanted = set(ids or [])
+    if not wanted:
+        return None
+    hits = [p for p in places if wanted & set(p.get("networks") or [])]
+    return min(hits, key=lambda p: p.get("kind") == ROAMING) if hits else None
+
+
+def learn(entry: dict, ids: list[str]) -> bool:
+    """Remember these identifiers as this place's; True if anything was new."""
+    have = list(entry.get("networks") or [])
+    new = [x for x in (ids or []) if x not in have]
+    if new:
+        entry["networks"] = have + new
+    return bool(new)
 
 
 # ---------------------------------------------------------------- the live sections
@@ -159,7 +182,7 @@ def remember(doc) -> dict:
     return here
 
 
-def arrive(doc, found: dict, source: str = "typed", name: str = "") -> dict:
+def arrive(doc, found: dict, source: str = "typed", name: str = "", ids: list[str] | None = None) -> dict:
     """Decide which entry the destination of a move is, creating or moving one
     as needed, and bring its settings into the live sections. Returns
     {"entry", "known", "restored", "reset"} for apply() and the banner.
@@ -200,6 +223,7 @@ def arrive(doc, found: dict, source: str = "typed", name: str = "") -> dict:
     entry["place"] = plain(found.get("place") or entry.get("place") or "")
     if found.get("timezone"):
         entry["timezone"] = found["timezone"]
+    learn(entry, ids or [])                                  # a move is a confirmation of where we are
     return {"entry": entry, "known": known, "restored": restored, "reset": reset}
 
 
@@ -219,3 +243,77 @@ def forget(doc, name: str) -> bool:
         return False
     doc["places"] = [q for q in doc.get("places") or [] if q is not p]
     return True
+
+
+# ---------------------------------------------------------------- the move itself, and edits to the file
+
+def _edit(cfg, fn) -> bool:
+    """Load config.yaml with comments kept, apply fn(doc) -> bool, write if it said so."""
+    from ruamel.yaml import YAML
+    yaml_rt = YAML(); yaml_rt.preserve_quotes = True; yaml_rt.indent(mapping=2, sequence=4, offset=2); yaml_rt.width = 200
+    doc = yaml_rt.load(cfg.path.read_text())
+    if not fn(doc):
+        return False
+    tmp = cfg.path.with_suffix(".yaml.tmp")
+    with open(tmp, "w") as fp:
+        yaml_rt.dump(doc, fp)
+    tmp.replace(cfg.path)
+    return True
+
+
+def learn_place(cfg, name: str, ids: list[str]) -> bool:
+    """"We are at <name>": remember the current network as that place's."""
+    def fn(doc):
+        p = by_name(entries(doc), name)
+        return p is not None and learn(p, ids)
+    return _edit(cfg, fn)
+
+
+def forget_network(cfg, name: str, nid: str) -> bool:
+    def fn(doc):
+        p = by_name(entries(doc), name)
+        if p is None or nid not in (p.get("networks") or []):
+            return False
+        p["networks"] = [x for x in p["networks"] if x != nid]
+        return True
+    return _edit(cfg, fn)
+
+
+def move(cfg, address: str, source: str = "typed", name: str = "", ids: list[str] | None = None) -> str:
+    """Move the board to an address (or "lat, lon") and say what happened, as
+    the banner on the Location page and the kiosk. The place being left is
+    saved and the destination's settings come back; the destination learns
+    the current network."""
+    import logging
+    from board import config as cfgmod
+    from board import locate
+    from board.i18n import t
+    log = logging.getLogger("board")
+    try:
+        found = locate.discover(address)
+        done = locate.apply(cfg.path, found, source=source, name=name, ids=ids)
+        cfgmod.reload_if_changed(cfg)
+        log.info("board moved to %s (%s, %s): %d airports, %s rail lines %s; place %s %s, %d settings restored",
+                 found["display_name"], found["lat"], found["lon"], len(found["airports"]), len(found["rail_lines"] or []),
+                 found["notes"], done["name"], "known" if done["known"] else "new", done["restored"])
+        place, airports = found["display_name"], len(found["airports"])
+        if found["rail_lines"] is not None:
+            note = t("Moved to {place}. Found {airports} airports and {lines} rail lines.",
+                     place=place, airports=airports, lines=len(found["rail_lines"]))
+        else:
+            note = t("Moved to {place}. Found {airports} airports; rail lookup failed, kept the old lines.",
+                     place=place, airports=airports)
+        if found["notes"]:
+            note += " " + " ".join(found["notes"])
+        if done["kind"] == "roaming":
+            note += " " + t("Roaming: settings tuned here stay with the roaming place, never with {left}.", left=done["left"] or t("the saved places"))
+        elif done["known"]:
+            note += " " + t("Back at {name}: its settings and runway choices are restored.", name=done["name"])
+        else:
+            note += " " + t("Saved as {name}; what you tune here is kept with it.", name=done["name"])
+        if done["reset"]:
+            note += " " + t("The Amtrak station and known trains were cleared for the new place.")
+    except Exception as e:
+        note = t("Move failed: {error}", error=e)
+        log.warning("move failed: %s", e)
+    return note

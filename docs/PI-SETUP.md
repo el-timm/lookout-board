@@ -227,3 +227,23 @@ Point it at `http://board.local/kiosk`. iPad: add to home screen from
 Safari's share menu, then Settings, Accessibility, Guided Access to pin it,
 and Display, Auto-Lock, Never while plugged in. Android or Fire tablet: Fully
 Kiosk Browser with the URL as its start page and "keep screen on".
+
+**For a board that travels, use the https address instead.** The board
+recognises a saved place by the router it is behind and either moves there
+by itself (Home) or asks on the screen; on a network it does not know it
+offers to use the tablet's own location. Browsers share a location only with
+a secure page, and an iPad home-screen app will not open one it does not
+trust, so once per tablet:
+
+1. In Safari on the tablet open `http://board.local/ca.crt` and allow the
+   profile download.
+2. Settings, Profile Downloaded, Install.
+3. Settings, General, About, Certificate Trust Settings: switch on
+   "Lookout board CA".
+4. Open `https://board.local:8443/kiosk` in Safari and add it to the home
+   screen in place of the old icon.
+
+The same steps are on the Location settings page under "Trust this board on
+a tablet". The certificate authority is the board's own, made on first
+start; the board's certificate under it is remade when its name changes, and
+the tablet keeps trusting it.

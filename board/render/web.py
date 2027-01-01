@@ -55,7 +55,8 @@ SSE_DEBUG_ONLY = ("sightings", "uptime_s", "events")
 # the sun part changes every loop but is tiny, while the weather, sky and
 # details parts are large and change rarely. The client knows these names.
 SSE_ENV_KEYS = ("weather", "sky", "sun", "satellites", "flow", "sky_events", "next_up", "last", "units", "timezone",
-                "idle", "panel3", "mentions", "details", "upcoming", "nature", "receivers", "map", "santa", "lang", "flights")
+                "idle", "panel3", "mentions", "details", "upcoming", "nature", "receivers", "map", "santa", "lang", "flights",
+                "notice", "tls_port")
 SSE_PING_S = 15
 
 
@@ -102,17 +103,44 @@ def sim_aircraft(cfg: Config) -> dict:
 
 
 def _tls_context(cert_dir: Path):
-    """An SSL context for the board's own certificate, generated with openssl on first use."""
+    """An SSL context for the board's https port. The board keeps its own tiny
+    certificate authority (ca.pem, ten years) and serves a certificate signed
+    by it for its names (the hostname, hostname.local, localhost, the hotspot
+    address). A tablet that installs and trusts the CA once, from /ca.crt,
+    then opens the kiosk over https without warnings, which a home-screen web
+    app on iOS needs, and a secure page is what lets the kiosk ask the device
+    for its location. The certificate is remade when the names change or it
+    is within a month of expiry; the CA stays, so the tablet trusts it still."""
+    import socket
     import ssl
     import subprocess
+    cert_dir.mkdir(parents=True, exist_ok=True)
+    ca, ca_key = cert_dir / "ca.pem", cert_dir / "ca.key"
     cert, key = cert_dir / "cert.pem", cert_dir / "key.pem"
-    if not (cert.is_file() and key.is_file()):
-        cert_dir.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650",
-                        "-keyout", str(key), "-out", str(cert), "-subj", "/CN=Lookout board",
-                        "-addext", "subjectAltName=DNS:localhost"],
-                       check=True, capture_output=True)
-        log.info("made a self-signed certificate in %s", cert_dir)
+    host = (socket.gethostname().split(".")[0] or "lookout").lower()
+    sans = f"DNS:{host},DNS:{host}.local,DNS:localhost,IP:127.0.0.1,IP:10.42.0.1"
+    sans_file = cert_dir / "sans.txt"
+
+    def run(*args: str) -> None:
+        subprocess.run(list(args), check=True, capture_output=True)
+
+    if not (ca.is_file() and ca_key.is_file()):
+        run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650", "-keyout", str(ca_key), "-out", str(ca),
+            "-subj", "/CN=Lookout board CA", "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+        for f in (cert, key):
+            f.unlink(missing_ok=True)
+        log.info("made the board's certificate authority in %s", cert_dir)
+    fresh = (cert.is_file() and key.is_file() and sans_file.is_file() and sans_file.read_text() == sans
+             and subprocess.run(["openssl", "x509", "-checkend", str(30 * 86400), "-noout", "-in", str(cert)], capture_output=True).returncode == 0)
+    if not fresh:
+        csr, ext = cert_dir / "leaf.csr", cert_dir / "leaf.ext"
+        ext.write_text(f"subjectAltName={sans}\nextendedKeyUsage=serverAuth\nkeyUsage=digitalSignature,keyEncipherment\nbasicConstraints=CA:FALSE\n")
+        run("openssl", "req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(csr), "-subj", f"/CN={host}.local")
+        run("openssl", "x509", "-req", "-in", str(csr), "-CA", str(ca), "-CAkey", str(ca_key), "-CAcreateserial", "-days", "800",
+            "-out", str(cert), "-extfile", str(ext))
+        sans_file.write_text(sans)
+        csr.unlink(missing_ok=True); ext.unlink(missing_ok=True)
+        log.info("made the board's https certificate for %s", sans)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(str(cert), str(key))
     return ctx
@@ -216,38 +244,10 @@ def _handler(cfg: Config, state: BoardState):
             self.end_headers()
 
         def _move(self, address: str, source: str = "typed", name: str = "") -> str:
-            """Move the board to an address (or "lat, lon") and say what happened:
-            the banner for the Location page. The place being left is saved and
-            the destination's settings come back (board/places.py)."""
-            try:
-                from board import locate
-                found = locate.discover(address)
-                done = locate.apply(cfg.path, found, source=source, name=name)
-                cfgmod.reload_if_changed(cfg)
-                log.info("board moved to %s (%s, %s): %d airports, %s rail lines %s; place %s %s, %d settings restored",
-                         found["display_name"], found["lat"], found["lon"], len(found["airports"]), len(found["rail_lines"] or []),
-                         found["notes"], done["name"], "known" if done["known"] else "new", done["restored"])
-                place, airports = found["display_name"], len(found["airports"])
-                if found["rail_lines"] is not None:
-                    note = t("Moved to {place}. Found {airports} airports and {lines} rail lines.",
-                             place=place, airports=airports, lines=len(found["rail_lines"]))
-                else:
-                    note = t("Moved to {place}. Found {airports} airports; rail lookup failed, kept the old lines.",
-                             place=place, airports=airports)
-                if found["notes"]:
-                    note += " " + " ".join(found["notes"])
-                if done["kind"] == "roaming":
-                    note += " " + t("Roaming: settings tuned here stay with the roaming place, never with {left}.", left=done["left"] or t("the saved places"))
-                elif done["known"]:
-                    note += " " + t("Back at {name}: its settings and runway choices are restored.", name=done["name"])
-                else:
-                    note += " " + t("Saved as {name}; what you tune here is kept with it.", name=done["name"])
-                if done["reset"]:
-                    note += " " + t("The Amtrak station and known trains were cleared for the new place.")
-            except Exception as e:
-                note = t("Move failed: {error}", error=e)
-                log.warning("move failed: %s", e)
-            return note
+            """Move the board (board/places.py) and return the banner text."""
+            from board import netid
+            from board import places as placesmod
+            return placesmod.move(cfg, address, source=source, name=name, ids=netid.fingerprint())
 
         def do_GET(self):
             path = self.path.split("?")[0]
@@ -293,6 +293,19 @@ def _handler(cfg: Config, state: BoardState):
                 self._send(200, admin.settings_page(cfg, path[7:], saved=saved, extra=extra).encode(), "text/html; charset=utf-8")
             elif path == "/frame.png":
                 self._send(200, state.frame(), "image/png")
+            elif path == "/ca.crt":
+                # The board's certificate authority, for a tablet to install and trust (docs/PI-SETUP.md).
+                ca = Path(cfg.enrich.cache_dir) / "tls" / "ca.pem"
+                if ca.is_file():
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/x-x509-ca-cert")
+                    self.send_header("Content-Disposition", 'attachment; filename="lookout-board-ca.crt"')
+                    body = ca.read_bytes()
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                else:
+                    self._send(404, b"no certificate authority yet", "text/plain")
             elif path.startswith("/static/"):
                 # Bundled files: images (planets, satellites, sources), the brand
                 # mark, and the admin pages' stylesheet and script. Resolved
@@ -557,8 +570,18 @@ def _handler(cfg: Config, state: BoardState):
                 address = (form.get("address") or [""])[0].strip()
                 if not address:
                     self._send(400, b"address needed", "text/plain"); return
-                self._redirect("/admin/location?moved=" + quote(self._move(address, source=(form.get("source") or ["typed"])[0],
-                                                                            name=(form.get("name") or [""])[0])))
+                note = self._move(address, source=(form.get("source") or ["typed"])[0], name=(form.get("name") or [""])[0])
+                state.set_notice(None)                  # any move answers the place watch's question
+                if (self.headers.get("Accept") or "").startswith("text/plain") or "fetch" in (self.headers.get("X-Requested-With") or "").lower():
+                    self._send(200, note.encode(), "text/plain; charset=utf-8")
+                else:
+                    self._redirect("/admin/location?moved=" + quote(note))
+                return
+            if self.path == "/admin/notice/dismiss":
+                length = int(self.headers.get("Content-Length") or 0)
+                form = parse_qs(self.rfile.read(length).decode(), keep_blank_values=True)
+                state.dismiss_notice((form.get("id") or [""])[0])
+                self._send(200, b"ok", "text/plain")
                 return
             if self.path.startswith("/admin/places/"):
                 # The saved places card: go to one, save the current spot under a name, rename, forget.
@@ -567,9 +590,25 @@ def _handler(cfg: Config, state: BoardState):
                 form = parse_qs(self.rfile.read(length).decode(), keep_blank_values=True)
                 name = (form.get("name") or [""])[0].strip()
                 action = self.path[len("/admin/places/"):]
-                if action == "go":
+                if action in ("go", "switch"):
                     p = placesmod.by_name(cfgmod.places(cfg), name)
                     note = self._move(f"{p['lat']}, {p['lon']}", name=p["name"]) if p else t("Move failed: no saved place called {name}.", name=name)
+                    if p:
+                        state.set_notice(None)
+                elif action == "here":
+                    # "We are at <name>": this network is that place's, no move.
+                    from board import netid
+                    ok = placesmod.learn_place(cfg, name, netid.fingerprint())
+                    if ok:
+                        cfgmod.reload_if_changed(cfg)
+                        state.set_notice(None)
+                    note = t("This network now belongs to {name}.", name=name) if ok else t("Move failed: no saved place called {name}.", name=name)
+                elif action == "forget-network":
+                    nid = (form.get("id") or [""])[0].strip()
+                    ok = placesmod.forget_network(cfg, name, nid)
+                    if ok:
+                        cfgmod.reload_if_changed(cfg)
+                    note = t("{name} no longer knows that network.", name=name) if ok else t("Move failed: no saved place called {name}.", name=name)
                 elif action == "save":
                     # The place the board is at now becomes a saved place under this name.
                     note = self._move(f"{cfg.location.lat}, {cfg.location.lon}", name=name) if name else t("Move failed: a name is needed.")

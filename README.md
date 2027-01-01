@@ -108,7 +108,11 @@ there. Each place keeps its own settings, the distances to watch, the Amtrak
 station, the nature and traffic choices, the runway crossings, so a week of
 tuning at a lake house never touches home, and coming home brings home's
 settings back. Name a destination to save it; the device's location, when it
-lands somewhere new, is the roaming place.
+lands somewhere new, is the roaming place. The board also recognises a saved
+place by the router it is behind: back on the home network it moves itself
+to Home, on another saved place's network it asks on the screen, and on a
+network it does not know it offers the tablet's own location, one tap on the
+kiosk.
 
 ## Radios
 

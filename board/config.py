@@ -21,6 +21,12 @@ class Location:
     # Illinois"), for the settings pages. The move flow fills it in; an older
     # file without it is filled from the coordinates once.
     place: str = ""
+    # When the network the board is on belongs to a saved place other than the
+    # one it is set to (board/placewatch.py): "home" moves by itself only to
+    # home_place and asks on the kiosk for the rest, "all" moves to any, "ask"
+    # always asks, "off" never looks.
+    auto_switch: str = "home"
+    home_place: str = "Home"
 
 
 @dataclass
@@ -369,8 +375,12 @@ FORECAST_LABELS = {"auto": "Auto: Weather Service in the US, else Open-Meteo", "
 # Labels for dropdown values that are not readable as written.
 UPDATE_MODES = ("automatic", "notify", "off")
 UPDATE_LABELS = {"automatic": "Automatic", "notify": "Tell me first", "off": "Off"}
+AUTO_SWITCH = ("home", "all", "ask", "off")
+AUTO_SWITCH_LABELS = {"home": "Home switches by itself, other places ask", "all": "Any saved place switches by itself",
+                      "ask": "Always ask on the screen", "off": "Never look at the network"}
 
 SELECT_LABELS = {("display", "panel3"): {"birds_day_sky_night": "Birds by day, sky by night", "sky": "Sky all day", "birds": "Birds all day"},
+                 ("location", "auto_switch"): AUTO_SWITCH_LABELS,
                  ("display", "nature_favorite"): NATURE_LABELS,
                  ("display", "language"): LANGUAGE_LABELS,
                  ("aircraft", "api_supplement"): {"additive": "Additive: fill in what the antenna cannot hear", "off": "Off: radio only while it listens"},
@@ -441,6 +451,9 @@ def reload_if_changed(cfg: Config) -> bool:
 TUNABLES = [
     ("display", "name", "text", "Board name", "Shown on the browser tab, the tablet's home-screen icon and these pages; blank uses the location's name. Re-add the icon after changing it."),
     ("location", "timezone", "timezone", "Time zone", "For the clock, forecast and tonight's sky. \"Device time zone\" lets each screen use its own."),
+    ("location", "auto_switch", AUTO_SWITCH, "When the network says we are elsewhere",
+     "The board recognises a saved place by the router it is behind (and the Wi-Fi name), learned when a move confirms the place. On a network that belongs to another saved place it can move there by itself or ask on the screen; on a network nobody knows it offers the device's location."),
+    ("location", "home_place", "text", "Home place", "The saved place allowed to switch without asking, when the setting above says home."),
     ("aircraft", "radius_nm", float, "How far out to watch", "An aircraft within this distance of the location gets a tile."),
     ("aircraft", "max_alt_ft", "int_or_none", "Ignore aircraft above", "Aircraft higher than this are left to the high-flier mention. With no ceiling, cruising overflights get tiles too."),
     ("aircraft", "heads_up_min", float, "Warn me before an arrival", "An aircraft lined up on the location and due within this many minutes gets its tile early, with a countdown."),
@@ -718,7 +731,7 @@ ADMIN_PAGES = [
       ("#", "Earthquakes"), ("sources.quakes", "radius_km"), ("sources.quakes", "min_mag")],
      [("birds", "hold_s"), ("sources.inaturalist", "back_days")]),
     ("location", "Where the board is", "location", "The place, its time zone, and the airports and rail lines found around it.",
-     [("location", "timezone")],
+     [("location", "timezone"), ("location", "auto_switch"), ("location", "home_place")],
      []),
     ("lookups", "Lookups and photos", "lookups", "The keys the board uses to look things up, who the lookups say they are from, and how long it keeps pictures.",
      [("enrich", "contact"), ("enrich", "aeroapi_key"), ("enrich", "photo_cache_days")],

@@ -13,6 +13,8 @@ from urllib.parse import quote
 
 from board import config as cfgmod
 from board import i18n
+from board import netid
+from board import places as placesmod
 from board.i18n import t
 from board.config import Config
 
@@ -248,6 +250,21 @@ def _uptime(seconds: float) -> str:
     return t("{m} min", m=m) if m else t("{s} s", s=s)
 
 
+def _network_sentence(cfg: Config) -> str:
+    ids = netid.fingerprint()
+    if not ids:
+        return ""
+    entries = cfgmod.places(cfg)
+    here = placesmod.find(entries, cfg.location.lat, cfg.location.lon)
+    net = netid.describe(ids)
+    if here is not None and set(ids) & set(here.get("networks") or []):
+        return t("On {name}'s network ({net}).", name=here["name"], net=net)
+    m = placesmod.match(entries, ids)
+    if m is not None:
+        return t("On {name}'s network ({net}), but set to {here}.", name=m["name"], net=net, here=cfg.location.label)
+    return t("On a network the board does not know ({net}).", net=net)
+
+
 def board_status(cfg: Config, state, host: str) -> dict:
     """What the board is doing now, for the home page's cards and the
     5-second poll behind them (/admin/status.json). `host` is the request's
@@ -271,6 +288,7 @@ def board_status(cfg: Config, state, host: str) -> dict:
         "uptime": _uptime(now - state.started),
         "name": cfgmod.board_name(cfg),
         "where": {"label": loc.label, "place": _place(cfg), "timezone": loc.timezone or t("device time zone"), "lat": round(loc.lat, 4), "lon": round(loc.lon, 4),
+                  "network": _network_sentence(cfg),
                   "airports": len(cfg.airports), "rail_lines": len(cfg.rail.lines)},
         "receivers": rows,
         "library": bool((rx.get("library") or {}).get("found", True)),
@@ -487,6 +505,7 @@ def home_page(cfg: Config, status: dict) -> str:
             f'<section class="card" id="card-where"><h2>{e(t("Where"))}</h2>',
             f'<div class="big">{e(where["label"])}</div>',
             f'<div class="line">{around}</div>',
+            (f'<div class="line small" data-status="network">{e(where["network"])}</div>' if where.get("network") else ""),
             f'<div class="line"><a href="/admin/location">{e(t("Where the board is"))}</a></div></section>',
             f'<section class="card" id="card-radios"><h2>{e(t("Radios"))}</h2>',
             f'<div data-status="receivers">{receivers_lines(s)}</div>',
@@ -674,7 +693,6 @@ def _move_form(cfg: Config, moved_html: str) -> str:
 def places_section(cfg: Config) -> str:
     """The Saved places card: every place the board has been, with its own
     settings, and the forms to go back, save the current spot, rename or forget."""
-    from board import places as placesmod
     e = html.escape
     entries = cfgmod.places(cfg)
     loc = cfg.location
@@ -692,7 +710,12 @@ def places_section(cfg: Config) -> str:
                   f'<button type="submit">{e(t("Rename"))}</button></form> ')
         forget = (f'<form method="post" action="/admin/places/forget" class="inline"><input type="hidden" name="name" value="{n}">'
                   f'<button type="submit">{e(t("Forget"))}</button></form>')
-        rows.append(f'<div class="row keyrow"><span class="k"><b>{n}</b>{kind}{now}<br><small>{e(where)}</small></span><span class="placeacts">{go}{rename}{forget}</span></div>')
+        nets = []
+        for nid in (p.get("networks") or []):
+            nets.append(f'{e(netid.describe([nid]))} <form method="post" action="/admin/places/forget-network" class="inline"><input type="hidden" name="name" value="{n}">'
+                        f'<input type="hidden" name="id" value="{e(nid)}"><button type="submit" class="small" title="{e(t("Forget this network"))}">×</button></form>')
+        nets_html = f'<br><small>{e(t("Networks:"))} {" · ".join(nets)}</small>' if nets else ""
+        rows.append(f'<div class="row keyrow"><span class="k"><b>{n}</b>{kind}{now}<br><small>{e(where)}</small>{nets_html}</span><span class="placeacts">{go}{rename}{forget}</span></div>')
     save = ""
     if here is None or here.get("kind") == placesmod.ROAMING:
         save = (f'<form method="post" action="/admin/places/save" class="inline">'
@@ -704,7 +727,59 @@ def places_section(cfg: Config) -> str:
         t("Keys, radios, the screen and updates belong to the board and never move."),
     ])
     body = "".join(rows) or f'<p class="help">{e(t("No places yet. The first move saves this one."))}</p>'
-    return f'<section class="card"><h2>{e(t("Saved places"))}</h2><p class="help">{e(help_)}</p>{body}{save}</section>'
+    return f'<section class="card"><h2>{e(t("Saved places"))}</h2><p class="help">{e(help_)}</p>{network_verdict(cfg)}{body}{save}</section>'
+
+
+def network_verdict(cfg: Config, watch=None) -> str:
+    """What the network the board is on says, with the same choices the kiosk
+    bar offers: a line at the top of the Saved places card. (Strings are built
+    before the f-strings: Python 3.11 cannot nest the same quote.)"""
+    e = html.escape
+    ids = netid.fingerprint()
+    entries = cfgmod.places(cfg)
+    here = placesmod.find(entries, cfg.location.lat, cfg.location.lon)
+    if not ids:
+        msg = e(t("No network with a router right now (the board's own hotspot, or no network), so nothing to recognise."))
+        return f'<p class="note">{msg}</p>'
+    net = netid.describe(ids)
+    if here is not None and set(ids) & set(here.get("networks") or []):
+        msg = e(t("This network ({net}) is {name}'s.", net=net, name=here["name"]))
+        return f'<p class="note"><span class="dot ok"></span> {msg}</p>'
+    m = placesmod.match(entries, ids)
+    if m is not None and m is not here:
+        msg = e(t("This network ({net}) belongs to {name}.", net=net, name=m["name"]))
+        label = e(t("Switch to {name}", name=m["name"]))
+        return (f'<p class="note">{msg} <form method="post" action="/admin/places/switch" class="inline">'
+                f'<input type="hidden" name="name" value="{e(m["name"])}"><button type="submit" class="primary">{label}</button></form></p>')
+    msg = e(t("This network ({net}) is new to the board. If the board has moved, use the address or the device's location above.", net=net))
+    here_form = ""
+    if here is not None:
+        label = e(t("We are at {name}", name=here["name"]))
+        here_form = (f' <form method="post" action="/admin/places/here" class="inline"><input type="hidden" name="name" value="{e(here["name"])}">'
+                     f'<button type="submit">{label}</button></form>')
+    return f'<p class="note">{msg}{here_form}</p>'
+
+
+def trust_card(cfg: Config) -> str:
+    """How a tablet trusts the board's https, so the kiosk can ask it for its location."""
+    import socket
+    e = html.escape
+    if not cfg.display.web_tls_port:
+        return ""
+    host = (socket.gethostname().split(".")[0] or "lookout").lower() + ".local"
+    url = f"https://{host}:{cfg.display.web_tls_port}/kiosk"
+    link = '<a href="/ca.crt">' + e(t("the board's certificate")) + "</a>"
+    steps = [
+        t("On the tablet, open {link} in Safari and allow the profile download.", link=link),
+        e(t("Settings, Profile Downloaded, Install.")),
+        e(t("Settings, General, About, Certificate Trust Settings: switch on the Lookout board CA.")),
+        t("Open {url} in Safari and add it to the home screen in place of the old icon.", url="<code>" + e(url) + "</code>"),
+    ]
+    title = e(t("Trust this board on a tablet"))
+    why = e(t("Browsers share a location only with a secure page, and an iPad home-screen app will not open one it does not trust. Once, per tablet:"))
+    after = e(t("From then on the screen can ask the tablet where it is when the network says the board has moved."))
+    items = "".join("<li>" + x + "</li>" for x in steps)
+    return f'<section class="card"><h2>{title}</h2><p class="help">{why}</p><ol class="help">{items}</ol><p class="help">{after}</p></section>'
 
 
 def edit_places(cfg, action: str, name: str, new: str = "") -> bool:
@@ -835,7 +910,7 @@ def page_extra(cfg: Config, page_id: str, moved: str = "", rx: dict | None = Non
     if page_id == "location":
         moved_html = f'<div class="banner{" error" if moved.startswith("Move failed") else " ok"}">{e(moved)}</div>' if moved else ""
         return {"before": _move_form(cfg, moved_html) + places_section(cfg),
-                "after": main_airport_form(cfg) + _location_section(cfg)}
+                "after": trust_card(cfg) + main_airport_form(cfg) + _location_section(cfg)}
     if page_id == "aircraft":
         return {"after": _flights_section(cfg, flights)}
     if page_id == "lookups":

@@ -213,6 +213,9 @@ def main() -> None:
     # a tile while they fly, a Next up row before, a line in the bar after.
     flights = FlightFollower(cfg, enricher)
     state.flights = flights
+    # Recognise a saved place by its network and switch or ask (board/placewatch.py).
+    from board.placewatch import PlaceWatch
+    state.placewatch = PlaceWatch(cfg, state, log)
     weather = WeatherSource(cfg)
     sky = SkySource(cfg)
     birds = BirdDetector(cfg)
@@ -331,6 +334,8 @@ def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, trac
             slow_positions_next = now + 300
         if quiet and do_others:
             slow_others_next = now + 1800
+        if state.placewatch is not None:
+            state.placewatch.tick(now)
         sightings = aircraft.fetch()
         sim_aircraft, sim_trains, sim_birds = state.take_simulations()
         sightings += sim_aircraft
@@ -421,6 +426,8 @@ def _loop(args, cfg, log, state, renderers, receivers, aircraft, detectors, trac
                "map": map_features(cfg),
                "santa": extras["santa"].get() if "santa" in extras else None,
                "lang": i18n.active(),               # the language pack, for the kiosk's own t()
+               "notice": state.notice_now(now),    # the place watch's offer, a bar with buttons on the kiosk
+               "tls_port": cfg.display.web_tls_port or 0,
                # The followed flights: the list for the dialog and the settings
                # page, the bottom-bar lines, and whether the screen may add one.
                "flights": dict(flights.summary(), lines=followed["lines"]),
